@@ -39,6 +39,7 @@ class Vault(private val context: Context) {
         private set
 
     private var backgroundedAt = 0L
+    private var externalActivityPending = false
 
     /** Encryption needs a PIN, pattern or password on the device. */
     fun isDeviceSecure(): Boolean =
@@ -70,11 +71,21 @@ class Vault(private val context: Context) {
         if (_state.value == State.Unlocked) _state.value = State.Locked
     }
 
+    /**
+     * Call right before opening a system screen on purpose (such as the file picker),
+     * so that taking a while there does not lock the app and lose the result.
+     */
+    fun expectExternalActivity() {
+        externalActivityPending = true
+    }
+
     fun onAppBackground(nowMillis: Long) {
+        if (externalActivityPending) return
         if (_state.value == State.Unlocked) backgroundedAt = nowMillis
     }
 
     fun onAppForeground(nowMillis: Long) {
+        externalActivityPending = false
         if (backgroundedAt != 0L && nowMillis - backgroundedAt >= LOCK_AFTER_BACKGROUND_MS) lock()
         backgroundedAt = 0L
     }

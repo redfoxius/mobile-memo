@@ -1,85 +1,90 @@
 # Mobile Memo
 
-Простий Android-застосунок для нотаток, списку справ і секретів (паролі, PIN-и, ключі). Усе зберігається тільки на пристрої, у зашифрованому вигляді, і відкривається біометрією або блокуванням екрана.
+A simple Android app for notes, to-dos and secrets (passwords, PINs, keys). Everything stays on the device, encrypted, and opens with your fingerprint, face or screen lock.
 
-## Можливості
+## Features
 
-- **Нотатки**: створення, редагування, видалення з «Повернути»; пошук за заголовком і текстом
-- **Справи**: швидке додавання, позначка «виконано», видалення, очищення виконаних
-- **Секрети**: назва, логін, пароль, сайт, примітки; показати/сховати пароль, копіювання, генератор паролів
-- Розблокування відбитком, обличчям або PIN/графічним ключем/паролем пристрою
-- Автоблокування через 60 с у фоні та кнопка «Заблокувати»
-- Material 3 з динамічними кольорами (Android 12+) і темною темою; інтерфейс українською та англійською
+- **Notes**: create, edit and delete with undo; search by title and text
+- **To-do**: quick add, mark as done, delete, clear completed
+- **Secrets**: name, login, password, website, notes; show/hide, copy (also straight from the list), password generator, search
+- Unlock with biometrics or the device PIN, pattern or password
+- Auto-lock after 60 s in the background, plus a manual lock button
+- Encrypted export and import of backups
+- Material 3 with dynamic colors (Android 12+) and dark theme; English and Ukrainian UI
 
-## Безпека
+## Security
 
-Як це влаштовано:
+How it works:
 
-1. Уся база (нотатки, справи, секрети) зашифрована **SQLCipher** (AES-256).
-2. Пароль до бази: 32 випадкові байти. На диску він лежить тільки зашифрованим ключем **AES-256-GCM з Android Keystore**. На пристроях з TEE/StrongBox цей ключ не залишає захищеного заліза.
-3. Ключ Keystore створено з `setUserAuthenticationRequired(true)`: система дозволяє ним користуватися лише 30 с після успішної біометрії класу Strong або введення PIN/пароля пристрою. Тобто розблокування не просто ховає екран: без автентифікації базу криптографічно неможливо розшифрувати.
-4. `FLAG_SECURE`: немає скриншотів, запису екрана й прев'ю в «Останніх застосунках».
-5. Резервне копіювання вимкнене (`allowBackup=false`): дані не потрапляють у хмарний бекап Google.
-6. Скопійований пароль позначається як чутливий, тож Android 13+ не показує його в прев'ю буфера.
+1. The whole database (notes, to-dos, secrets) is encrypted with **SQLCipher** (AES-256).
+2. The database passphrase is 32 random bytes. On disk it exists only encrypted by an **AES-256-GCM key from the Android Keystore**. On devices with a TEE or StrongBox this key never leaves the secure hardware.
+3. The Keystore key is created with `setUserAuthenticationRequired(true)`: the system lets the app use it only for 30 s after a successful Class 3 (Strong) biometric check or the device PIN/password. So unlocking is not just a screen in front of the data: without authentication the database cannot be decrypted at all.
+4. `FLAG_SECURE`: no screenshots, screen recording or previews in Recents.
+5. Android backup is disabled (`allowBackup=false`), so data never goes to Google's cloud backup.
+6. Copied passwords are flagged as sensitive (Android 13+ hides them in the clipboard preview) and are wiped from the clipboard after 45 s.
 
-Від чого захищає:
+What it protects against:
 
-- крадіжка або втрата заблокованого телефона;
-- копіювання файлів застосунку (root, ADB-бекап, вилучення флеш-пам'яті): без ключа з Keystore база нечитабельна;
-- хтось узяв розблокований телефон: застосунок попросить біометрію або PIN.
+- a stolen or lost phone that is locked;
+- copying the app's files (root, ADB, reading flash memory): without the Keystore key the database is unreadable;
+- someone picking up your unlocked phone: the app asks for biometrics or the PIN.
 
-Від чого **не** захищає:
+What it does **not** protect against:
 
-- шкідливе ПЗ з root-доступом **на цьому ж пристрої**, коли застосунок розблоковано: поки процес живий, розшифрована база відкрита в пам'яті;
-- людина, яка знає PIN вашого телефона: PIN теж відкриває застосунок;
-- ваш буфер обміну: скопійований пароль бачать інші застосунки, яким дозволено читати буфер;
-- слабкий PIN пристрою: захист Keystore не сильніший за блокування екрана (хоча апаратне обмеження спроб сильно допомагає).
+- malware with root access **on the same device** while the app is unlocked: as long as the process is alive, the decrypted database is open in memory;
+- someone who knows your phone's PIN: the PIN unlocks the app too;
+- apps that can read the clipboard during the 45 s a copied password stays there;
+- a weak device PIN: the Keystore protection is only as strong as the screen lock (though hardware rate-limiting helps a lot).
 
-⚠️ **Важливо: втрата даних.** Ключ живе лише на цьому пристрої. Якщо вимкнути блокування екрана, скинути телефон до заводських налаштувань або видалити застосунок, Android знищить ключ, і дані відновити неможливо. Експорту або бекапу поки немає. Не тримайте тут єдину копію критичних паролів.
+⚠️ **Data loss.** The key lives only on this device. Turning off the screen lock, a factory reset or uninstalling the app makes Android destroy the key, and the data cannot be recovered. Export a backup regularly (see below).
 
-Це базовий захист рівня «особистий блокнот». Для серйозних паролів краще підходять перевірені менеджери (Bitwarden, KeePassDX), що мають аудит, синхронізацію та бекапи.
+This is basic, "personal notebook" level protection. For important passwords, audited managers such as Bitwarden or KeePassDX, which also offer sync and backups, are a better fit.
 
-## Стек
+## Backups
 
-Kotlin, Jetpack Compose (Material 3), Room + SQLCipher, AndroidX Biometric, Android Keystore, ViewModel + StateFlow. minSdk 26, targetSdk 35.
+**Menu (⋮) → Export backup** saves everything to a `.mmbak` file encrypted with a password you choose (at least 8 characters). The file does not depend on the device key, so it can be restored on a new phone. **Import backup** adds the file's notes, to-dos and secrets to the existing ones; nothing is overwritten.
 
-## Встановлення
+File format: `"MMEMO"`, a version byte, the PBKDF2 iteration count, a 16-byte salt and a 12-byte IV, followed by the AES-256-GCM-encrypted JSON. The key is derived with PBKDF2-HMAC-SHA256 (600,000 iterations), and the header is authenticated as GCM associated data. The password cannot be recovered. Store the file somewhere safe: anyone who has it can try to guess the password offline, so use a long one.
 
-Останній APK завжди лежить за одним посиланням: **[mobile-memo.apk](https://github.com/redfoxius/mobile-memo/releases/download/latest/mobile-memo.apk)** (реліз [`latest`](https://github.com/redfoxius/mobile-memo/releases/tag/latest)). Відкрийте його на телефоні та дозвольте встановлення з браузера.
+## Installing
 
-GitHub Actions перезбирає його на кожен push у `main` і замінює попередній реліз, тож завжди є рівно одна збірка. Збірки з PR доступні як артефакт `mobile-memo-apk` на сторінці запуску. Старі артефакти видаляються автоматично, лишається лише найновіший.
+The latest APK is always at one link: **[mobile-memo.apk](https://github.com/redfoxius/mobile-memo/releases/download/latest/mobile-memo.apk)** (release [`latest`](https://github.com/redfoxius/mobile-memo/releases/tag/latest)). Open it on the phone and allow installing from the browser.
 
-### Ключ підпису (один раз)
+GitHub Actions rebuilds it on every push to `main` and replaces the previous release, so there is always exactly one build. Builds from pull requests are available as the `mobile-memo-apk` artifact on the workflow run page. Older artifacts are deleted automatically and only the newest one is kept.
 
-Щоб нові збірки **оновлювали** вже встановлений застосунок, а не вимагали перевстановлення (воно стирає зашифровані дані), CI має підписувати їх тим самим ключем. Створіть його локально:
+### Signing key (one-time setup)
+
+For new builds to **update** the installed app instead of requiring a reinstall (which erases the encrypted data), CI has to sign them with the same key. Create one locally:
 
 ```bash
 keytool -genkeypair -v -keystore mobile-memo.jks -alias mobile-memo \
   -keyalg RSA -keysize 4096 -validity 10000
-base64 -i mobile-memo.jks | pbcopy   # macOS: base64 у буфер обміну
+base64 -i mobile-memo.jks | pbcopy   # macOS: copy the base64 to the clipboard
 ```
 
-Потім додайте секрети в **Settings → Secrets and variables → Actions**:
+Then add these secrets under **Settings → Secrets and variables → Actions**:
 
-| Секрет | Значення |
+| Secret | Value |
 |---|---|
-| `SIGNING_KEYSTORE_BASE64` | вміст `mobile-memo.jks` у base64 |
-| `SIGNING_STORE_PASSWORD` | пароль сховища ключів |
+| `SIGNING_KEYSTORE_BASE64` | `mobile-memo.jks`, base64-encoded |
+| `SIGNING_STORE_PASSWORD` | keystore password |
 | `SIGNING_KEY_ALIAS` | `mobile-memo` |
-| `SIGNING_KEY_PASSWORD` | пароль ключа |
+| `SIGNING_KEY_PASSWORD` | key password |
 
-Без секретів CI збирає debug-APK з одноразовим ключем: він встановлюється, але наступна збірка вже не зможе його оновити. Збережіть `.jks` у надійному місці: без нього оновлення неможливі.
+Without the secrets, CI builds a debug APK with a throwaway key: it installs, but the next build cannot update it. Keep the `.jks` file somewhere safe: without it, updates are impossible.
 
-## Збірка
+## Tech stack
+
+Kotlin, Jetpack Compose (Material 3), Room + SQLCipher, AndroidX Biometric, Android Keystore, ViewModel + StateFlow. minSdk 26, targetSdk 35.
+
+## Building
 
 ```bash
 ./gradlew assembleDebug
 ```
 
-APK буде в `app/build/outputs/apk/debug/`. Його також збирає GitHub Actions на кожен push і PR (артефакт `mobile-memo-debug`).
+The APK ends up in `app/build/outputs/apk/debug/`. You can also open the project in Android Studio and run the `app` configuration. The device or emulator needs a screen lock (PIN, pattern or password).
 
-Або відкрийте проєкт в Android Studio і запустіть конфігурацію `app`. Потрібне блокування екрана на пристрої чи емуляторі (PIN, ключ або пароль).
-
-## Ліцензія
+## License
 
 [MIT](LICENSE)

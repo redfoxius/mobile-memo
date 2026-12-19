@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -38,8 +39,21 @@ data class SecretDraft(
 
 class SecretsViewModel(private val dao: SecretDao) : ViewModel() {
 
-    val secrets: StateFlow<List<Secret>> = dao.observeAll()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    private val _query = MutableStateFlow("")
+    val query: StateFlow<String> = _query.asStateFlow()
+
+    // Few enough rows to filter in memory; also matches the website and notes.
+    val secrets: StateFlow<List<Secret>> = combine(dao.observeAll(), _query) { all, q ->
+        val needle = q.trim()
+        if (needle.isEmpty()) all
+        else all.filter { s ->
+            listOf(s.name, s.username, s.url, s.notes).any { it.contains(needle, ignoreCase = true) }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun setQuery(value: String) {
+        _query.value = value
+    }
 
     private val _draft = MutableStateFlow<SecretDraft?>(null)
     val draft: StateFlow<SecretDraft?> = _draft.asStateFlow()

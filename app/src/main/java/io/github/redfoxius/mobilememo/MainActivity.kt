@@ -38,7 +38,7 @@ class MainActivity : FragmentActivity() {
                 val state by vault.state.collectAsStateWithLifecycle()
                 val database = vault.database
                 if (state == Vault.State.Unlocked && database != null) {
-                    MainScreen(database, onLock = vault::lock)
+                    MainScreen(database, onLock = vault::lock, onExternalActivity = vault::expectExternalActivity)
                 } else {
                     LockScreen(
                         state = state,
