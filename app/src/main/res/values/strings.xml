@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mobile Memo</string>
+
+    <string name="tab_memos">Notes</string>
+    <string name="tab_todos">To-do</string>
+
+    <string name="memos_empty">No notes yet. Tap + to write one.</string>
+    <string name="memos_search">Search notes</string>
+    <string name="memos_search_empty">Nothing found</string>
+    <string name="memo_new">New note</string>
+    <string name="memo_edit">Edit note</string>
+    <string name="memo_title">Title</string>
+    <string name="memo_body">Note</string>
+    <string name="memo_untitled">Untitled</string>
+    <string name="memo_delete_title">Delete this note?</string>
+    <string name="memo_deleted">Note deleted</string>
+
+    <string name="todo_add_hint">Add a task</string>
+    <string name="todo_add">Add</string>
+    <string name="todos_empty">Nothing to do. Nice!</string>
+    <string name="todos_clear_done">Clear completed</string>
+    <string name="todo_deleted">Task deleted</string>
+    <string name="todos_done_header">Completed (%1$d)</string>
+
+    <string name="action_back">Back</string>
+    <string name="action_save">Save</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_clear">Clear</string>
+
+    <string name="tab_secrets">Secrets</string>
+    <string name="secrets_empty">No secrets yet. Tap + to add a password, PIN or key.</string>
+    <string name="secret_new">New secret</string>
+    <string name="secret_edit">Secret</string>
+    <string name="secret_name">Name</string>
+    <string name="secret_username">Login</string>
+    <string name="secret_password">Password</string>
+    <string name="secret_url">Website</string>
+    <string name="secret_notes">Notes</string>
+    <string name="secret_show">Show password</string>
+    <string name="secret_hide">Hide password</string>
+    <string name="secret_generate">Generate password</string>
+    <string name="secret_delete_title">Delete this secret?</string>
+    <string name="secret_deleted">Secret deleted</string>
+    <string name="action_copy">Copy</string>
+    <string name="copied">Copied</string>
+
+    <string name="lock_title">Mobile Memo is locked</string>
+    <string name="lock_subtitle">Your notes, tasks and secrets are encrypted on this device.</string>
+    <string name="lock_unlock">Unlock</string>
+    <string name="lock_prompt_title">Unlock Mobile Memo</string>
+    <string name="lock_prompt_subtitle">Use your fingerprint, face or screen lock</string>
+    <string name="lock_no_screen_lock">Set a PIN, pattern or password for the screen lock in system settings. It is needed to encrypt your data.</string>
+    <string name="lock_open_settings">Open settings</string>
+    <string name="lock_key_invalidated">The encryption key was removed by the system (usually because the screen lock was turned off). The old data cannot be decrypted. You can erase it and start over.</string>
+    <string name="lock_auth_rejected">The system did not accept this unlock method. Try again with your PIN, pattern or password.</string>
+    <string name="lock_unknown_error">Could not open the encrypted data. Try again.</string>
+    <string name="lock_wipe">Erase all data</string>
+    <string name="lock_wipe_title">Erase all data?</string>
+    <string name="lock_wipe_text">All notes, tasks and secrets will be deleted for good.</string>
+    <string name="action_lock">Lock</string>
+</resources>
