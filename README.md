@@ -43,6 +43,33 @@
 
 Kotlin, Jetpack Compose (Material 3), Room + SQLCipher, AndroidX Biometric, Android Keystore, ViewModel + StateFlow. minSdk 26, targetSdk 35.
 
+## Встановлення
+
+Останній APK завжди лежить за одним посиланням: **[mobile-memo.apk](https://github.com/redfoxius/mobile-memo/releases/download/latest/mobile-memo.apk)** (реліз [`latest`](https://github.com/redfoxius/mobile-memo/releases/tag/latest)). Відкрийте його на телефоні та дозвольте встановлення з браузера.
+
+GitHub Actions перезбирає його на кожен push у `main` і замінює попередній реліз, тож завжди є рівно одна збірка. Збірки з PR доступні як артефакт `mobile-memo-apk` на сторінці запуску. Старі артефакти видаляються автоматично, лишається лише найновіший.
+
+### Ключ підпису (один раз)
+
+Щоб нові збірки **оновлювали** вже встановлений застосунок, а не вимагали перевстановлення (воно стирає зашифровані дані), CI має підписувати їх тим самим ключем. Створіть його локально:
+
+```bash
+keytool -genkeypair -v -keystore mobile-memo.jks -alias mobile-memo \
+  -keyalg RSA -keysize 4096 -validity 10000
+base64 -i mobile-memo.jks | pbcopy   # macOS: base64 у буфер обміну
+```
+
+Потім додайте секрети в **Settings → Secrets and variables → Actions**:
+
+| Секрет | Значення |
+|---|---|
+| `SIGNING_KEYSTORE_BASE64` | вміст `mobile-memo.jks` у base64 |
+| `SIGNING_STORE_PASSWORD` | пароль сховища ключів |
+| `SIGNING_KEY_ALIAS` | `mobile-memo` |
+| `SIGNING_KEY_PASSWORD` | пароль ключа |
+
+Без секретів CI збирає debug-APK з одноразовим ключем: він встановлюється, але наступна збірка вже не зможе його оновити. Збережіть `.jks` у надійному місці: без нього оновлення неможливі.
+
 ## Збірка
 
 ```bash
