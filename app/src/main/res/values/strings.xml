@@ -61,4 +61,6 @@
     <string name="lock_wipe_title">Erase all data?</string>
     <string name="lock_wipe_text">All notes, tasks and secrets will be deleted for good.</string>
     <string name="action_lock">Lock</string>
+    <string name="secrets_search">Search secrets</string>
+    <string name="secret_copy_password">Copy password</string>
 </resources>

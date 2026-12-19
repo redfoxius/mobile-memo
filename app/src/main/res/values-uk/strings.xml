@@ -61,4 +61,6 @@
     <string name="lock_wipe_title">Стерти всі дані?</string>
     <string name="lock_wipe_text">Усі нотатки, справи й секрети буде видалено назавжди.</string>
     <string name="action_lock">Заблокувати</string>
+    <string name="secrets_search">Пошук у секретах</string>
+    <string name="secret_copy_password">Копіювати пароль</string>
 </resources>

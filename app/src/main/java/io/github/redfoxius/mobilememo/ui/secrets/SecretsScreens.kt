@@ -18,6 +18,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Key
@@ -59,30 +61,60 @@ import io.github.redfoxius.mobilememo.ui.copyToClipboard
 
 @Composable
 fun SecretsList(viewModel: SecretsViewModel, contentPadding: PaddingValues) {
+    val context = LocalContext.current
     val secrets by viewModel.secrets.collectAsStateWithLifecycle()
-    if (secrets.isEmpty()) {
-        EmptyState(stringResource(R.string.secrets_empty), Modifier.padding(contentPadding))
-        return
-    }
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = 16.dp, end = 16.dp,
-            top = contentPadding.calculateTopPadding() + 8.dp,
-            bottom = contentPadding.calculateBottomPadding() + 88.dp,
-        ),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        items(secrets, key = { it.id }) { secret ->
-            SecretCard(secret, onClick = { viewModel.open(secret) }, modifier = Modifier.animateItem())
+    val query by viewModel.query.collectAsStateWithLifecycle()
+
+    Column(Modifier.fillMaxSize().padding(contentPadding)) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = viewModel::setQuery,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            placeholder = { Text(stringResource(R.string.secrets_search)) },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { viewModel.setQuery("") }) {
+                        Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.action_clear))
+                    }
+                }
+            },
+            singleLine = true,
+        )
+        when {
+            secrets.isEmpty() && query.isNotBlank() -> EmptyState(stringResource(R.string.memos_search_empty))
+            secrets.isEmpty() -> EmptyState(stringResource(R.string.secrets_empty))
+            else -> LazyColumn(
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 88.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(secrets, key = { it.id }) { secret ->
+                    SecretCard(
+                        secret,
+                        onClick = { viewModel.open(secret) },
+                        onCopyPassword = {
+                            copyToClipboard(context, "password", secret.password, sensitive = true)
+                        },
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun SecretCard(secret: Secret, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun SecretCard(
+    secret: Secret,
+    onClick: () -> Unit,
+    onCopyPassword: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Card(onClick = onClick, modifier = modifier.fillMaxWidth()) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Icon(Icons.Outlined.Key, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.size(16.dp))
             Column(Modifier.weight(1f)) {
@@ -100,6 +132,14 @@ private fun SecretCard(secret: Secret, onClick: () -> Unit, modifier: Modifier =
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (secret.password.isNotEmpty()) {
+                IconButton(onClick = onCopyPassword) {
+                    Icon(
+                        Icons.Outlined.ContentCopy,
+                        contentDescription = stringResource(R.string.secret_copy_password),
                     )
                 }
             }
