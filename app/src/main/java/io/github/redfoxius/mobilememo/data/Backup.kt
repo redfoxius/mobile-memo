@@ -18,6 +18,9 @@ data class BackupData(
     val secrets: List<Secret>,
 )
 
+/** A key derived from a backup password, together with the parameters that produced it. */
+class BackupKey(val salt: ByteArray, val iterations: Int, val key: ByteArray)
+
 class WrongBackupPasswordException : Exception()
 class InvalidBackupFileException(message: String) : Exception(message)
 
@@ -41,18 +44,32 @@ object BackupCodec {
     private const val GCM_TAG_BITS = 128
     const val MIN_PASSWORD_LENGTH = 8
 
-    fun encode(data: BackupData, password: CharArray): ByteArray {
-        val random = SecureRandom()
-        val salt = ByteArray(SALT_BYTES).also(random::nextBytes)
-        val iv = ByteArray(IV_BYTES).also(random::nextBytes)
+    fun encode(data: BackupData, password: CharArray): ByteArray =
+        encrypt(serialize(data), deriveKey(password))
+
+    /**
+     * Derives a reusable key from [password] with a fresh salt. Automatic backups
+     * keep it (inside the encrypted database) so they don't need the password each time;
+     * the resulting files still open with the password alone.
+     */
+    fun deriveKey(password: CharArray): BackupKey {
+        val salt = ByteArray(SALT_BYTES).also(SecureRandom()::nextBytes)
+        return BackupKey(salt, ITERATIONS, deriveKey(password, salt, ITERATIONS).encoded)
+    }
+
+    /** Plain JSON of [data]; stable for the same content, so it can be hashed. */
+    fun serialize(data: BackupData): ByteArray = toJson(data).toString().toByteArray(Charsets.UTF_8)
+
+    fun encrypt(plain: ByteArray, key: BackupKey): ByteArray {
+        val iv = ByteArray(IV_BYTES).also(SecureRandom()::nextBytes)
         val header = ByteBuffer.allocate(HEADER_BYTES)
-            .put(MAGIC).put(VERSION).putInt(ITERATIONS).put(salt).put(iv)
+            .put(MAGIC).put(VERSION).putInt(key.iterations).put(key.salt).put(iv)
             .array()
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
-            init(Cipher.ENCRYPT_MODE, deriveKey(password, salt, ITERATIONS), GCMParameterSpec(GCM_TAG_BITS, iv))
+            init(Cipher.ENCRYPT_MODE, SecretKeySpec(key.key, "AES"), GCMParameterSpec(GCM_TAG_BITS, iv))
             updateAAD(header)
         }
-        return header + cipher.doFinal(toJson(data).toString().toByteArray(Charsets.UTF_8))
+        return header + cipher.doFinal(plain)
     }
 
     fun decode(bytes: ByteArray, password: CharArray): BackupData {

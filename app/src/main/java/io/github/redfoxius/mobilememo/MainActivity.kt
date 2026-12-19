@@ -37,8 +37,14 @@ class MainActivity : FragmentActivity() {
             MobileMemoTheme {
                 val state by vault.state.collectAsStateWithLifecycle()
                 val database = vault.database
-                if (state == Vault.State.Unlocked && database != null) {
-                    MainScreen(database, onLock = vault::lock, onExternalActivity = vault::expectExternalActivity)
+                val autoBackup = vault.autoBackup
+                if (state == Vault.State.Unlocked && database != null && autoBackup != null) {
+                    MainScreen(
+                        database = database,
+                        autoBackup = autoBackup,
+                        onLock = vault::lock,
+                        onExternalActivity = vault::expectExternalActivity,
+                    )
                 } else {
                     LockScreen(
                         state = state,
@@ -58,7 +64,16 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
-        if (!isChangingConfigurations) vault.onAppBackground(SystemClock.elapsedRealtime())
+        if (!isChangingConfigurations) {
+            // Leaving the app is a good moment for a due backup: edits are done.
+            if (vault.state.value == Vault.State.Unlocked) runDueBackup()
+            vault.onAppBackground(SystemClock.elapsedRealtime())
+        }
+    }
+
+    private fun runDueBackup() {
+        val backup = vault.autoBackup ?: return
+        (application as MemoApp).appScope.launch { backup.runIfDue() }
     }
 
     private fun authenticate() {
@@ -76,7 +91,10 @@ class MainActivity : FragmentActivity() {
             .build()
         val callback = object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                lifecycleScope.launch { vault.onAuthenticated() }
+                lifecycleScope.launch {
+                    vault.onAuthenticated()
+                    runDueBackup()
+                }
             }
 
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {

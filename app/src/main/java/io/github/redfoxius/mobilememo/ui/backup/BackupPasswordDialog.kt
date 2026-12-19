@@ -22,47 +22,62 @@ import androidx.compose.ui.unit.dp
 import io.github.redfoxius.mobilememo.R
 import io.github.redfoxius.mobilememo.data.BackupCodec
 
-/**
- * Asks for the backup password. For export it must be typed twice and be at least
- * [BackupCodec.MIN_PASSWORD_LENGTH] characters long.
- */
+/** Password dialog for the manual `.mmbak` export and import. */
 @Composable
 fun BackupPasswordDialog(
     forExport: Boolean,
     onSubmit: (CharArray) -> Unit,
     onDismiss: () -> Unit,
+) = PasswordDialog(
+    title = stringResource(if (forExport) R.string.backup_export_title else R.string.backup_import_title),
+    hint = stringResource(if (forExport) R.string.backup_export_hint else R.string.backup_import_hint),
+    confirmLabel = stringResource(if (forExport) R.string.backup_choose_file else R.string.backup_import_action),
+    newPassword = forExport,
+    onSubmit = onSubmit,
+    onDismiss = onDismiss,
+)
+
+/**
+ * Asks for a password. A [newPassword] must be typed twice and be at least
+ * [BackupCodec.MIN_PASSWORD_LENGTH] characters long.
+ */
+@Composable
+fun PasswordDialog(
+    title: String,
+    hint: String,
+    confirmLabel: String,
+    newPassword: Boolean,
+    onSubmit: (CharArray) -> Unit,
+    onDismiss: () -> Unit,
+    label: String = stringResource(R.string.backup_password),
 ) {
     var password by remember { mutableStateOf("") }
     var repeat by remember { mutableStateOf("") }
 
-    val tooShort = forExport && password.length < BackupCodec.MIN_PASSWORD_LENGTH
-    val mismatch = forExport && repeat.isNotEmpty() && repeat != password
-    val canSubmit = password.isNotEmpty() && !tooShort && (!forExport || repeat == password)
+    val tooShort = newPassword && password.length < BackupCodec.MIN_PASSWORD_LENGTH
+    val mismatch = newPassword && repeat.isNotEmpty() && repeat != password
+    val canSubmit = password.isNotEmpty() && !tooShort && (!newPassword || repeat == password)
+    val passwordKeyboard = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false)
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = {
-            Text(stringResource(if (forExport) R.string.backup_export_title else R.string.backup_import_title))
-        },
+        title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    stringResource(if (forExport) R.string.backup_export_hint else R.string.backup_import_hint),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                Text(hint, style = MaterialTheme.typography.bodyMedium)
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
-                    label = { Text(stringResource(R.string.backup_password)) },
+                    label = { Text(label) },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+                    keyboardOptions = passwordKeyboard,
                     supportingText = if (tooShort && password.isNotEmpty()) {
                         { Text(stringResource(R.string.backup_password_too_short, BackupCodec.MIN_PASSWORD_LENGTH)) }
                     } else null,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (forExport) {
+                if (newPassword) {
                     OutlinedTextField(
                         value = repeat,
                         onValueChange = { repeat = it },
@@ -70,7 +85,7 @@ fun BackupPasswordDialog(
                         singleLine = true,
                         isError = mismatch,
                         visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+                        keyboardOptions = passwordKeyboard,
                         supportingText = if (mismatch) {
                             { Text(stringResource(R.string.backup_password_mismatch)) }
                         } else null,
@@ -80,9 +95,7 @@ fun BackupPasswordDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSubmit(password.toCharArray()) }, enabled = canSubmit) {
-                Text(stringResource(if (forExport) R.string.backup_choose_file else R.string.backup_import_action))
-            }
+            TextButton(onClick = { onSubmit(password.toCharArray()) }, enabled = canSubmit) { Text(confirmLabel) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )

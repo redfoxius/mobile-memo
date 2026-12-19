@@ -9,7 +9,8 @@ A simple Android app for notes, to-dos and secrets (passwords, PINs, keys). Ever
 - **Secrets**: name, login, password, website, notes; show/hide, copy (also straight from the list), password generator, search
 - Unlock with biometrics or the device PIN, pattern or password
 - Auto-lock after 60 s in the background, plus a manual lock button
-- Encrypted export and import of backups
+- Encrypted backups: manual export/import and automatic backups to a folder you choose
+- Move secrets to and from KeePass (`.kdbx`) and Bitwarden (`.json`, `.csv`)
 - Material 3 with dynamic colors (Android 12+) and dark theme; English and Ukrainian UI
 
 ## Security
@@ -36,15 +37,43 @@ What it does **not** protect against:
 - apps that can read the clipboard during the 45 s a copied password stays there;
 - a weak device PIN: the Keystore protection is only as strong as the screen lock (though hardware rate-limiting helps a lot).
 
-⚠️ **Data loss.** The key lives only on this device. Turning off the screen lock, a factory reset or uninstalling the app makes Android destroy the key, and the data cannot be recovered. Export a backup regularly (see below).
+⚠️ **Data loss.** The key lives only on this device. Turning off the screen lock, a factory reset or uninstalling the app makes Android destroy the key, and the data cannot be recovered. Turn on automatic backups (see below) and keep the backup folder synced off the phone.
 
 This is basic, "personal notebook" level protection. For important passwords, audited managers such as Bitwarden or KeePassDX, which also offer sync and backups, are a better fit.
 
 ## Backups
 
-**Menu (⋮) → Export backup** saves everything to a `.mmbak` file encrypted with a password you choose (at least 8 characters). The file does not depend on the device key, so it can be restored on a new phone. **Import backup** adds the file's notes, to-dos and secrets to the existing ones; nothing is overwritten.
+Everything is under **⚙ Settings & backups**.
 
-File format: `"MMEMO"`, a version byte, the PBKDF2 iteration count, a 16-byte salt and a 12-byte IV, followed by the AES-256-GCM-encrypted JSON. The key is derived with PBKDF2-HMAC-SHA256 (600,000 iterations), and the header is authenticated as GCM associated data. The password cannot be recovered. Store the file somewhere safe: anyone who has it can try to guess the password offline, so use a long one.
+### Automatic backups
+
+Choose a folder and a backup password, then turn on **Back up automatically** (daily or weekly). Backups are regular `.mmbak` files named `mobile-memo-auto-<date>.mmbak`, and they restore with **Import** and the backup password on any device.
+
+- The database can only be read while the app is unlocked (its key needs your fingerprint or PIN), so there is no background job: a backup that is due is made when you unlock the app or leave it.
+- If nothing changed since the last backup, no new file is written. The 10 newest automatic backups are kept; other files in the folder are never touched.
+- So that the password isn't needed each time, a key derived from it (PBKDF2, see below) is stored inside the encrypted database. It is as safe as the rest of your data.
+- To survive losing the phone, pick a folder that is synced elsewhere (for example with Syncthing, Nextcloud or a cloud drive app that exposes folders to Android).
+
+### Backup file format
+
+`.mmbak`: `"MMEMO"`, a version byte, the PBKDF2 iteration count, a 16-byte salt and a 12-byte IV, followed by the AES-256-GCM-encrypted JSON. The key is derived with PBKDF2-HMAC-SHA256 (600,000 iterations), and the header is authenticated as GCM associated data. Manual **Import** adds the file's notes, to-dos and secrets to the existing ones; nothing is overwritten. The password cannot be recovered. Anyone who has a backup file can try to guess its password offline, so use a long one.
+
+## Moving secrets to and from KeePass and Bitwarden
+
+**Import** (duplicates with the same name, login and password are skipped):
+
+| Source | File |
+|---|---|
+| KeePass, KeePassXC, KeePassDX | `.kdbx` (KDBX 3 and 4), password only (key files are not supported) |
+| Bitwarden | `.json`, unencrypted or "password protected" (PBKDF2) |
+| Bitwarden, KeePassXC and others | `.csv` |
+
+Logins become secrets; Bitwarden secure notes become secrets with just a name and notes. Extra fields (TOTP, custom fields, additional URLs) are added to the notes, so nothing is lost. Bitwarden cards and identities, and KeePass's recycle bin, are skipped. Not supported: Bitwarden "account restricted" exports and password-protected exports that use Argon2id; export from Bitwarden as `.json` or `.csv` instead.
+
+**Export** is always encrypted with a password you choose, never plain text:
+
+- **KeePass** `.kdbx` (KDBX 4, AES-256 with Argon2d), opens in KeePass, KeePassXC and KeePassDX;
+- **Bitwarden** "password protected" `.json` (PBKDF2-SHA256, 600,000 iterations); in Bitwarden choose **Import data → Bitwarden (json)** and enter the password.
 
 ## Installing
 
@@ -75,7 +104,7 @@ Without the secrets, CI builds a debug APK with a throwaway key: it installs, bu
 
 ## Tech stack
 
-Kotlin, Jetpack Compose (Material 3), Room + SQLCipher, AndroidX Biometric, Android Keystore, ViewModel + StateFlow. minSdk 26, targetSdk 36.
+Kotlin, Jetpack Compose (Material 3), Room + SQLCipher, AndroidX Biometric, Android Keystore, [kotpass](https://github.com/keemobile/kotpass) for KeePass files, ViewModel + StateFlow. minSdk 26, targetSdk 36.
 
 ## Building
 

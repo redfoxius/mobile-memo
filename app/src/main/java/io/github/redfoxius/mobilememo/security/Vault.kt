@@ -5,6 +5,7 @@ import android.content.Context
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.UserNotAuthenticatedException
 import android.util.Log
+import io.github.redfoxius.mobilememo.backup.AutoBackup
 import io.github.redfoxius.mobilememo.data.MemoDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,6 +39,10 @@ class Vault(private val context: Context) {
     var database: MemoDatabase? = null
         private set
 
+    @Volatile
+    var autoBackup: AutoBackup? = null
+        private set
+
     private var backgroundedAt = 0L
     private var externalActivityPending = false
 
@@ -53,7 +58,9 @@ class Vault(private val context: Context) {
         }
         _state.value = State.Unlocking
         _state.value = try {
-            database = withContext(Dispatchers.IO) { openDatabase() }
+            val db = withContext(Dispatchers.IO) { openDatabase() }
+            database = db
+            autoBackup = AutoBackup(context, db)
             State.Unlocked
         } catch (e: KeyPermanentlyInvalidatedException) {
             Log.w(TAG, "Database key was invalidated", e)
@@ -95,6 +102,7 @@ class Vault(private val context: Context) {
         withContext(Dispatchers.IO) {
             database?.close()
             database = null
+            autoBackup = null
             keyStore.wipe()
         }
         _state.value = State.Locked

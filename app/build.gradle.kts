@@ -82,4 +82,10 @@ dependencies {
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.sqlite.ktx)
     implementation(libs.sqlcipher.android)
+    implementation(libs.androidx.documentfile)
+    implementation(libs.kotpass)
+
+    testImplementation(libs.junit)
+    // Android's org.json is a stub in local unit tests.
+    testImplementation(libs.org.json)
 }
