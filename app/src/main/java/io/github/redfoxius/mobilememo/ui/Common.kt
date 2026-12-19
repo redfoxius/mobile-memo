@@ -5,6 +5,8 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.PersistableBundle
 import android.text.format.DateUtils
 import android.widget.Toast
@@ -56,10 +58,12 @@ fun relativeTime(millis: Long): String =
 
 /**
  * Copies text to the clipboard. Sensitive values are flagged so that Android 13+
- * does not show them in the clipboard preview.
+ * does not show them in the clipboard preview, and are wiped after
+ * [SENSITIVE_CLIP_LIFETIME_MS].
  */
 fun copyToClipboard(context: Context, label: String, text: String, sensitive: Boolean) {
-    val clip = ClipData.newPlainText(label, text)
+    val clipboard = context.getSystemService(ClipboardManager::class.java)
+    val clip = ClipData.newPlainText(if (sensitive) SENSITIVE_CLIP_LABEL else label, text)
     if (sensitive) {
         val key = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ClipDescription.EXTRA_IS_SENSITIVE
@@ -68,9 +72,40 @@ fun copyToClipboard(context: Context, label: String, text: String, sensitive: Bo
         }
         clip.description.extras = PersistableBundle().apply { putBoolean(key, true) }
     }
-    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+    clipboard.setPrimaryClip(clip)
+    ClipboardCleaner.schedule(clipboard, enabled = sensitive)
     // Android 13+ shows its own confirmation.
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         Toast.makeText(context, R.string.copied, Toast.LENGTH_SHORT).show()
+    }
+}
+
+const val SENSITIVE_CLIP_LIFETIME_MS = 45_000L
+private const val SENSITIVE_CLIP_LABEL = "mobile-memo-secret"
+
+/** Wipes a copied secret from the clipboard after a short delay. */
+private object ClipboardCleaner {
+    private val handler = Handler(Looper.getMainLooper())
+    private var pending: Runnable? = null
+
+    fun schedule(clipboard: ClipboardManager, enabled: Boolean) {
+        pending?.let(handler::removeCallbacks)
+        pending = null
+        if (!enabled) return
+        val task = Runnable {
+            pending = null
+            // Since Android 10 the clipboard can't be read from the background, so the
+            // description may be null. Only skip clearing when we can see that the
+            // user has copied something else since.
+            val label = runCatching { clipboard.primaryClipDescription?.label }.getOrNull()
+            if (label != null && label != SENSITIVE_CLIP_LABEL) return@Runnable
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                clipboard.clearPrimaryClip()
+            } else {
+                clipboard.setPrimaryClip(ClipData.newPlainText("", ""))
+            }
+        }
+        pending = task
+        handler.postDelayed(task, SENSITIVE_CLIP_LIFETIME_MS)
     }
 }

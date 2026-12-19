@@ -1,6 +1,25 @@
 package io.github.redfoxius.mobilememo.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Upload
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import io.github.redfoxius.mobilememo.ui.backup.BackupEvent
+import io.github.redfoxius.mobilememo.ui.backup.BackupPasswordDialog
+import io.github.redfoxius.mobilememo.ui.backup.BackupViewModel
+import io.github.redfoxius.mobilememo.ui.backup.PasswordPrompt
+import java.time.LocalDate
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.StickyNote2
@@ -62,11 +81,12 @@ class ShellViewModel : ViewModel() {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainScreen(database: MemoDatabase, onLock: () -> Unit) {
+fun MainScreen(database: MemoDatabase, onLock: () -> Unit, onExternalActivity: () -> Unit) {
     val shell: ShellViewModel = viewModel()
     val memos: MemosViewModel = viewModel(factory = MemosViewModel.factory(database.memoDao()))
     val todos: TodosViewModel = viewModel(factory = TodosViewModel.factory(database.todoDao()))
     val secrets: SecretsViewModel = viewModel(factory = SecretsViewModel.factory(database.secretDao()))
+    val backup: BackupViewModel = viewModel(factory = BackupViewModel.factory(database))
 
     val tab by shell.tab.collectAsStateWithLifecycle()
     val memoDraft by memos.draft.collectAsStateWithLifecycle()
@@ -85,6 +105,49 @@ fun MainScreen(database: MemoDatabase, onLock: () -> Unit) {
             val result = snackbar.showSnackbar(message, undoLabel, duration = SnackbarDuration.Short)
             if (result == SnackbarResult.ActionPerformed) undo()
         }
+    }
+
+    val context = LocalContext.current
+    val resolver = context.contentResolver
+    val backupWorking by backup.working.collectAsStateWithLifecycle()
+    val backupPrompt by backup.prompt.collectAsStateWithLifecycle()
+    var menuOpen by remember { mutableStateOf(false) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream"),
+    ) { uri -> backup.export(resolver, uri) }
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri -> if (uri != null) backup.onImportFileChosen(uri) }
+
+    LaunchedEffect(backup) {
+        backup.events.collect { event ->
+            val message = when (event) {
+                BackupEvent.Exported -> context.getString(R.string.backup_exported)
+                is BackupEvent.Imported ->
+                    context.getString(R.string.backup_imported, event.memos, event.todos, event.secrets)
+                BackupEvent.WrongPassword -> context.getString(R.string.backup_wrong_password)
+                BackupEvent.InvalidFile -> context.getString(R.string.backup_invalid_file)
+                BackupEvent.Failed -> context.getString(R.string.backup_failed)
+            }
+            snackbar.showSnackbar(message)
+        }
+    }
+
+    backupPrompt?.let { prompt ->
+        BackupPasswordDialog(
+            forExport = prompt == PasswordPrompt.EXPORT,
+            onSubmit = { password ->
+                if (prompt == PasswordPrompt.EXPORT) {
+                    backup.onExportPassword(password)
+                    onExternalActivity()
+                    exportLauncher.launch("mobile-memo-${LocalDate.now()}.mmbak")
+                } else {
+                    backup.import(resolver, password)
+                }
+            },
+            onDismiss = backup::dismissPrompt,
+        )
     }
 
     memoDraft?.let { draft ->
@@ -108,6 +171,27 @@ fun MainScreen(database: MemoDatabase, onLock: () -> Unit) {
                     }
                     IconButton(onClick = onLock) {
                         Icon(Icons.Outlined.Lock, contentDescription = stringResource(R.string.action_lock))
+                    }
+                    Box {
+                        IconButton(onClick = { menuOpen = true }, enabled = !backupWorking) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.menu_more))
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.menu_export)) },
+                                leadingIcon = { Icon(Icons.Outlined.Upload, contentDescription = null) },
+                                onClick = { menuOpen = false; backup.startExport() },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.menu_import)) },
+                                leadingIcon = { Icon(Icons.Outlined.Download, contentDescription = null) },
+                                onClick = {
+                                    menuOpen = false
+                                    onExternalActivity()
+                                    importLauncher.launch(arrayOf("*/*"))
+                                },
+                            )
+                        }
                     }
                 },
             )
@@ -145,6 +229,9 @@ fun MainScreen(database: MemoDatabase, onLock: () -> Unit) {
                 Tab.MEMOS -> MemosList(memos, padding)
                 Tab.TODOS -> TodosList(todos, padding, onDeleted = { t -> offerUndo(todoDeleted) { todos.restore(t) } })
                 Tab.SECRETS -> SecretsList(secrets, padding)
+            }
+            if (backupWorking) {
+                LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = padding.calculateTopPadding()))
             }
         }
     }

@@ -1,0 +1,139 @@
+package io.github.redfoxius.mobilememo.data
+
+import androidx.room.withTransaction
+import org.json.JSONArray
+import org.json.JSONObject
+import java.nio.ByteBuffer
+import java.security.SecureRandom
+import javax.crypto.AEADBadTagException
+import javax.crypto.Cipher
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
+
+data class BackupData(
+    val memos: List<Memo>,
+    val todos: List<Todo>,
+    val secrets: List<Secret>,
+)
+
+class WrongBackupPasswordException : Exception()
+class InvalidBackupFileException(message: String) : Exception(message)
+
+/**
+ * Backup file format (version 1), independent of the device key:
+ *
+ * ```
+ * "MMEMO" | version: 1 byte | iterations: int32 | salt: 16 bytes | iv: 12 bytes | AES-256-GCM(JSON)
+ * ```
+ *
+ * The key is derived from the user's password with PBKDF2-HMAC-SHA256. The header
+ * is passed as GCM associated data, so it cannot be changed without detection.
+ */
+object BackupCodec {
+    private val MAGIC = "MMEMO".toByteArray(Charsets.US_ASCII)
+    private const val VERSION: Byte = 1
+    private const val ITERATIONS = 600_000
+    private const val SALT_BYTES = 16
+    private const val IV_BYTES = 12
+    private const val HEADER_BYTES = 5 + 1 + 4 + SALT_BYTES + IV_BYTES
+    private const val GCM_TAG_BITS = 128
+    const val MIN_PASSWORD_LENGTH = 8
+
+    fun encode(data: BackupData, password: CharArray): ByteArray {
+        val random = SecureRandom()
+        val salt = ByteArray(SALT_BYTES).also(random::nextBytes)
+        val iv = ByteArray(IV_BYTES).also(random::nextBytes)
+        val header = ByteBuffer.allocate(HEADER_BYTES)
+            .put(MAGIC).put(VERSION).putInt(ITERATIONS).put(salt).put(iv)
+            .array()
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
+            init(Cipher.ENCRYPT_MODE, deriveKey(password, salt, ITERATIONS), GCMParameterSpec(GCM_TAG_BITS, iv))
+            updateAAD(header)
+        }
+        return header + cipher.doFinal(toJson(data).toString().toByteArray(Charsets.UTF_8))
+    }
+
+    fun decode(bytes: ByteArray, password: CharArray): BackupData {
+        if (bytes.size <= HEADER_BYTES || !bytes.copyOfRange(0, MAGIC.size).contentEquals(MAGIC)) {
+            throw InvalidBackupFileException("Not a Mobile Memo backup")
+        }
+        val buffer = ByteBuffer.wrap(bytes, MAGIC.size, HEADER_BYTES - MAGIC.size)
+        val version = buffer.get()
+        if (version != VERSION) throw InvalidBackupFileException("Unsupported version $version")
+        val iterations = buffer.int
+        if (iterations !in 100_000..10_000_000) throw InvalidBackupFileException("Bad header")
+        val salt = ByteArray(SALT_BYTES).also { buffer.get(it) }
+        val iv = ByteArray(IV_BYTES).also { buffer.get(it) }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
+            init(Cipher.DECRYPT_MODE, deriveKey(password, salt, iterations), GCMParameterSpec(GCM_TAG_BITS, iv))
+            updateAAD(bytes, 0, HEADER_BYTES)
+        }
+        val plain = try {
+            cipher.doFinal(bytes, HEADER_BYTES, bytes.size - HEADER_BYTES)
+        } catch (e: AEADBadTagException) {
+            throw WrongBackupPasswordException()
+        }
+        return try {
+            fromJson(JSONObject(String(plain, Charsets.UTF_8)))
+        } catch (e: org.json.JSONException) {
+            throw InvalidBackupFileException("Corrupted content")
+        }
+    }
+
+    private fun deriveKey(password: CharArray, salt: ByteArray, iterations: Int): SecretKeySpec {
+        val spec = PBEKeySpec(password, salt, iterations, 256)
+        try {
+            val raw = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+            return SecretKeySpec(raw, "AES")
+        } finally {
+            spec.clearPassword()
+        }
+    }
+
+    private fun toJson(d: BackupData) = JSONObject()
+        .put("memos", JSONArray(d.memos.map {
+            JSONObject().put("title", it.title).put("body", it.body)
+                .put("createdAt", it.createdAt).put("updatedAt", it.updatedAt)
+        }))
+        .put("todos", JSONArray(d.todos.map {
+            JSONObject().put("text", it.text).put("done", it.done).put("createdAt", it.createdAt)
+        }))
+        .put("secrets", JSONArray(d.secrets.map {
+            JSONObject().put("name", it.name).put("username", it.username).put("password", it.password)
+                .put("url", it.url).put("notes", it.notes)
+                .put("createdAt", it.createdAt).put("updatedAt", it.updatedAt)
+        }))
+
+    private fun fromJson(o: JSONObject) = BackupData(
+        memos = o.optJSONArray("memos").objects().map {
+            Memo(
+                title = it.getString("title"), body = it.getString("body"),
+                createdAt = it.getLong("createdAt"), updatedAt = it.getLong("updatedAt"),
+            )
+        },
+        todos = o.optJSONArray("todos").objects().map {
+            Todo(text = it.getString("text"), done = it.getBoolean("done"), createdAt = it.getLong("createdAt"))
+        },
+        secrets = o.optJSONArray("secrets").objects().map {
+            Secret(
+                name = it.getString("name"), username = it.getString("username"),
+                password = it.getString("password"), url = it.getString("url"), notes = it.getString("notes"),
+                createdAt = it.getLong("createdAt"), updatedAt = it.getLong("updatedAt"),
+            )
+        },
+    )
+
+    private fun JSONArray?.objects(): List<JSONObject> =
+        if (this == null) emptyList() else List(length()) { getJSONObject(it) }
+}
+
+suspend fun MemoDatabase.readBackup() = BackupData(memoDao().getAll(), todoDao().getAll(), secretDao().getAll())
+
+/** Adds the backup's rows alongside the existing ones (nothing is overwritten). */
+suspend fun MemoDatabase.importBackup(data: BackupData) = withTransaction {
+    memoDao().insertAll(data.memos.map { it.copy(id = 0) })
+    todoDao().insertAll(data.todos.map { it.copy(id = 0) })
+    secretDao().insertAll(data.secrets.map { it.copy(id = 0) })
+}
