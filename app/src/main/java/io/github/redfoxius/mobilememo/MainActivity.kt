@@ -1,0 +1,91 @@
+package io.github.redfoxius.mobilememo
+
+import android.os.Build
+import android.os.Bundle
+import android.os.SystemClock
+import android.view.WindowManager
+import android.widget.Toast
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
+import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
+import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+import androidx.biometric.BiometricPrompt
+import androidx.compose.runtime.getValue
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import io.github.redfoxius.mobilememo.security.Vault
+import io.github.redfoxius.mobilememo.ui.LockScreen
+import io.github.redfoxius.mobilememo.ui.MainScreen
+import io.github.redfoxius.mobilememo.ui.theme.MobileMemoTheme
+import kotlinx.coroutines.launch
+
+// BiometricPrompt needs a FragmentActivity.
+class MainActivity : FragmentActivity() {
+
+    private val vault: Vault get() = (application as MemoApp).vault
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // No screenshots, screen recording or previews in the recent apps list.
+        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        enableEdgeToEdge()
+
+        setContent {
+            MobileMemoTheme {
+                val state by vault.state.collectAsStateWithLifecycle()
+                val database = vault.database
+                if (state == Vault.State.Unlocked && database != null) {
+                    MainScreen(database, onLock = vault::lock)
+                } else {
+                    LockScreen(
+                        state = state,
+                        deviceSecure = vault.isDeviceSecure(),
+                        onUnlock = ::authenticate,
+                        onWipe = { lifecycleScope.launch { vault.wipe() } },
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        vault.onAppForeground(SystemClock.elapsedRealtime())
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) vault.onAppBackground(SystemClock.elapsedRealtime())
+    }
+
+    private fun authenticate() {
+        if (!vault.isDeviceSecure()) return
+        val authenticators = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            BIOMETRIC_STRONG or DEVICE_CREDENTIAL
+        } else {
+            // BIOMETRIC_STRONG | DEVICE_CREDENTIAL is not supported before Android 11.
+            BIOMETRIC_WEAK or DEVICE_CREDENTIAL
+        }
+        val info = BiometricPrompt.PromptInfo.Builder()
+            .setTitle(getString(R.string.lock_prompt_title))
+            .setSubtitle(getString(R.string.lock_prompt_subtitle))
+            .setAllowedAuthenticators(authenticators)
+            .build()
+        val callback = object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                lifecycleScope.launch { vault.onAuthenticated() }
+            }
+
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                val cancelled = errorCode == BiometricPrompt.ERROR_USER_CANCELED ||
+                    errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON ||
+                    errorCode == BiometricPrompt.ERROR_CANCELED
+                if (!cancelled) Toast.makeText(this@MainActivity, errString, Toast.LENGTH_LONG).show()
+            }
+        }
+        BiometricPrompt(this, ContextCompat.getMainExecutor(this), callback).authenticate(info)
+    }
+}

@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mobile Memo</string>
+
+    <string name="tab_memos">Нотатки</string>
+    <string name="tab_todos">Справи</string>
+
+    <string name="memos_empty">Нотаток ще немає. Натисніть +, щоб створити.</string>
+    <string name="memos_search">Пошук у нотатках</string>
+    <string name="memos_search_empty">Нічого не знайдено</string>
+    <string name="memo_new">Нова нотатка</string>
+    <string name="memo_edit">Редагування</string>
+    <string name="memo_title">Заголовок</string>
+    <string name="memo_body">Текст</string>
+    <string name="memo_untitled">Без назви</string>
+    <string name="memo_delete_title">Видалити нотатку?</string>
+    <string name="memo_deleted">Нотатку видалено</string>
+
+    <string name="todo_add_hint">Нова справа</string>
+    <string name="todo_add">Додати</string>
+    <string name="todos_empty">Справ немає. Чудово!</string>
+    <string name="todos_clear_done">Очистити виконані</string>
+    <string name="todo_deleted">Справу видалено</string>
+    <string name="todos_done_header">Виконано (%1$d)</string>
+
+    <string name="action_back">Назад</string>
+    <string name="action_save">Зберегти</string>
+    <string name="action_delete">Видалити</string>
+    <string name="action_cancel">Скасувати</string>
+    <string name="action_undo">Повернути</string>
+    <string name="action_clear">Очистити</string>
+
+    <string name="tab_secrets">Секрети</string>
+    <string name="secrets_empty">Секретів ще немає. Натисніть +, щоб додати пароль, PIN чи ключ.</string>
+    <string name="secret_new">Новий секрет</string>
+    <string name="secret_edit">Секрет</string>
+    <string name="secret_name">Назва</string>
+    <string name="secret_username">Логін</string>
+    <string name="secret_password">Пароль</string>
+    <string name="secret_url">Сайт</string>
+    <string name="secret_notes">Примітки</string>
+    <string name="secret_show">Показати пароль</string>
+    <string name="secret_hide">Сховати пароль</string>
+    <string name="secret_generate">Згенерувати пароль</string>
+    <string name="secret_delete_title">Видалити секрет?</string>
+    <string name="secret_deleted">Секрет видалено</string>
+    <string name="action_copy">Копіювати</string>
+    <string name="copied">Скопійовано</string>
+
+    <string name="lock_title">Mobile Memo заблоковано</string>
+    <string name="lock_subtitle">Нотатки, справи й секрети зашифровані на цьому пристрої.</string>
+    <string name="lock_unlock">Розблокувати</string>
+    <string name="lock_prompt_title">Розблокувати Mobile Memo</string>
+    <string name="lock_prompt_subtitle">Відбиток пальця, обличчя або блокування екрана</string>
+    <string name="lock_no_screen_lock">Задайте PIN, графічний ключ або пароль блокування екрана в налаштуваннях системи. Без нього дані не можна зашифрувати.</string>
+    <string name="lock_open_settings">Відкрити налаштування</string>
+    <string name="lock_key_invalidated">Система видалила ключ шифрування (зазвичай через вимкнене блокування екрана). Старі дані розшифрувати неможливо. Їх можна стерти й почати заново.</string>
+    <string name="lock_auth_rejected">Система не прийняла цей спосіб розблокування. Спробуйте ще раз через PIN, графічний ключ або пароль.</string>
+    <string name="lock_unknown_error">Не вдалося відкрити зашифровані дані. Спробуйте ще раз.</string>
+    <string name="lock_wipe">Стерти всі дані</string>
+    <string name="lock_wipe_title">Стерти всі дані?</string>
+    <string name="lock_wipe_text">Усі нотатки, справи й секрети буде видалено назавжди.</string>
+    <string name="action_lock">Заблокувати</string>
+</resources>
