@@ -75,7 +75,7 @@ Without the secrets, CI builds a debug APK with a throwaway key: it installs, bu
 
 ## Tech stack
 
-Kotlin, Jetpack Compose (Material 3), Room + SQLCipher, AndroidX Biometric, Android Keystore, ViewModel + StateFlow. minSdk 26, targetSdk 35.
+Kotlin, Jetpack Compose (Material 3), Room + SQLCipher, AndroidX Biometric, Android Keystore, ViewModel + StateFlow. minSdk 26, targetSdk 36.
 
 ## Building
 
