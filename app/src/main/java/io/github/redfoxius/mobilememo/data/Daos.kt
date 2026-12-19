@@ -21,6 +21,12 @@ interface MemoDao {
     )
     fun search(query: String): Flow<List<Memo>>
 
+    @Query("SELECT * FROM memos")
+    suspend fun getAll(): List<Memo>
+
+    @Insert
+    suspend fun insertAll(memos: List<Memo>)
+
     @Query("SELECT * FROM memos WHERE id = :id")
     suspend fun getById(id: Long): Memo?
 
@@ -49,6 +55,12 @@ interface TodoDao {
     @Delete
     suspend fun delete(todo: Todo)
 
+    @Query("SELECT * FROM todos")
+    suspend fun getAll(): List<Todo>
+
+    @Insert
+    suspend fun insertAll(todos: List<Todo>)
+
     @Query("DELETE FROM todos WHERE done = 1")
     suspend fun deleteDone()
 }
@@ -57,6 +69,12 @@ interface TodoDao {
 interface SecretDao {
     @Query("SELECT * FROM secrets ORDER BY name COLLATE NOCASE ASC")
     fun observeAll(): Flow<List<Secret>>
+
+    @Query("SELECT * FROM secrets")
+    suspend fun getAll(): List<Secret>
+
+    @Insert
+    suspend fun insertAll(secrets: List<Secret>)
 
     @Insert
     suspend fun insert(secret: Secret): Long

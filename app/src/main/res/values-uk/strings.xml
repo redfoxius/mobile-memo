@@ -63,4 +63,23 @@
     <string name="action_lock">Заблокувати</string>
     <string name="secrets_search">Пошук у секретах</string>
     <string name="secret_copy_password">Копіювати пароль</string>
+    <string name="menu_more">Більше</string>
+    <string name="menu_export">Експорт копії</string>
+    <string name="menu_import">Імпорт копії</string>
+    <string name="backup_export_title">Експорт резервної копії</string>
+    <string name="backup_import_title">Імпорт резервної копії</string>
+    <string name="backup_export_hint">Файл буде зашифровано цим паролем. Відновити його неможливо: без пароля копія марна.</string>
+    <string name="backup_import_hint">Введіть пароль, з яким копію експортували. Її нотатки, справи й секрети додадуться до наявних.</string>
+    <string name="backup_password">Пароль копії</string>
+    <string name="backup_password_repeat">Повторіть пароль</string>
+    <string name="backup_password_too_short">Щонайменше %1$d символів</string>
+    <string name="backup_password_mismatch">Паролі не збігаються</string>
+    <string name="backup_choose_file">Обрати файл</string>
+    <string name="backup_import_action">Імпортувати</string>
+    <string name="backup_working">Зачекайте…</string>
+    <string name="backup_exported">Копію збережено</string>
+    <string name="backup_imported">Імпортовано: нотаток %1$d, справ %2$d, секретів %3$d</string>
+    <string name="backup_wrong_password">Неправильний пароль</string>
+    <string name="backup_invalid_file">Це не копія Mobile Memo або файл пошкоджено</string>
+    <string name="backup_failed">Щось пішло не так. Спробуйте ще раз.</string>
 </resources>
