@@ -87,6 +87,8 @@ dependencies {
     implementation(libs.sqlcipher.android)
     implementation(libs.androidx.documentfile)
     implementation(libs.kotpass)
+    // kotpass exposes okio types (e.g. in Meta) but only declares it as a runtime dependency.
+    implementation(libs.okio)
 
     testImplementation(libs.junit)
     // Android's org.json is a stub in local unit tests.
