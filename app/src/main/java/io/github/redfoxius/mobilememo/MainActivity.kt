@@ -32,6 +32,9 @@ class MainActivity : FragmentActivity() {
         // No screenshots, screen recording or previews in the recent apps list.
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         enableEdgeToEdge()
+        // Read on every create: the intent survives rotation, and MainScreen remembers
+        // (in a view model) that it already turned it into a note.
+        val shared = SharedText.from(intent)
 
         setContent {
             MobileMemoTheme {
@@ -46,6 +49,9 @@ class MainActivity : FragmentActivity() {
                         fileSync = fileSync,
                         onLock = vault::lock,
                         onExternalActivity = vault::expectExternalActivity,
+                        shared = shared,
+                        // Opened from another app's Share menu: go back there once the note is saved.
+                        onSharedNoteDone = ::finish,
                     )
                 } else {
                     LockScreen(

@@ -6,13 +6,13 @@ on:
   pull_request:
   workflow_dispatch:
 
-concurrency:
-  group: android-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   build:
     runs-on: ubuntu-latest
+    # A newer push cancels an older build that is still running...
+    concurrency:
+      group: build-${{ github.ref }}
+      cancel-in-progress: true
     permissions:
       contents: read
     env:
@@ -63,6 +63,11 @@ jobs:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
+    # ...but a release that is being replaced always finishes (delete + create).
+    # Publishes queue up in push order; the newest one ends up as "latest".
+    concurrency:
+      group: publish-latest
+      cancel-in-progress: false
     permissions:
       contents: write
     env:

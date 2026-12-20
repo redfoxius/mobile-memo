@@ -13,6 +13,7 @@ A simple Android app for notes, to-dos and secrets (passwords, PINs, keys). Ever
 - Move secrets to and from KeePass (`.kdbx`) and Bitwarden (`.json`, `.csv`)
 - Tags, pinning and a trash for notes and secrets
 - Markdown in notes, with checkboxes you can tick in place
+- Save text from other apps with **Share → Save as note**
 - Offline sync between devices through a folder that Syncthing or Nextcloud already syncs
 - Material 3 with dynamic colors (Android 12+) and dark theme; English and Ukrainian UI
 

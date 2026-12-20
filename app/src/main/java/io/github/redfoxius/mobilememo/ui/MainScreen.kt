@@ -26,6 +26,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -36,6 +37,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.redfoxius.mobilememo.R
+import io.github.redfoxius.mobilememo.SharedText
 import io.github.redfoxius.mobilememo.backup.AutoBackup
 import io.github.redfoxius.mobilememo.data.MemoDatabase
 import io.github.redfoxius.mobilememo.sync.FileSync
@@ -65,6 +67,9 @@ enum class Tab(val label: Int, val icon: ImageVector) {
 /** Remembers the selected tab across lock/unlock (the UI tree is rebuilt then). */
 class ShellViewModel : ViewModel() {
     val tab = MutableStateFlow(Tab.MEMOS)
+
+    /** Set once the shared text has been turned into a draft, so rotation doesn't do it again. */
+    var shareHandled = false
     val showSettings = MutableStateFlow(false)
     val showTrash = MutableStateFlow(false)
 }
@@ -81,6 +86,8 @@ fun MainScreen(
     fileSync: FileSync,
     onLock: () -> Unit,
     onExternalActivity: () -> Unit,
+    shared: SharedText? = null,
+    onSharedNoteDone: () -> Unit = {},
 ) {
     val shell: ShellViewModel = viewModel()
     val memos: MemosViewModel = viewModel(factory = MemosViewModel.factory(database.memoDao()))
@@ -129,6 +136,20 @@ fun MainScreen(
             onClose = { shell.showSettings.value = false },
         )
         return
+    }
+
+    if (shared != null) {
+        LaunchedEffect(shared) {
+            if (!shell.shareHandled) {
+                shell.shareHandled = true
+                shell.tab.value = Tab.MEMOS
+                memos.openShared(shared.title, shared.text)
+            }
+        }
+        // The shared note was saved (or discarded): back to the app it came from.
+        if (shell.shareHandled && memoDraft == null) {
+            LaunchedEffect(Unit) { onSharedNoteDone() }
+        }
     }
 
     memoDraft?.let { draft ->
