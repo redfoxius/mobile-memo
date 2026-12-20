@@ -7,6 +7,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -45,9 +49,12 @@ fun LockScreen(
     autoPrompt: Boolean,
     onUnlock: () -> Unit,
     onWipe: () -> Unit,
+    /** The lock/unlock event log, for reporting a problem. */
+    diagnostics: () -> String = { "" },
 ) {
     val context = LocalContext.current
     var confirmWipe by remember { mutableStateOf(false) }
+    var showDiagnostics by remember { mutableStateOf(false) }
     // Survives rotation, so the prompt is not shown twice.
     var autoPrompted by rememberSaveable { mutableStateOf(false) }
 
@@ -115,7 +122,41 @@ fun LockScreen(
                     }
                 }
             }
+            Spacer(Modifier.height(24.dp))
+            TextButton(onClick = { showDiagnostics = true }) {
+                Text(stringResource(R.string.diagnostics_title), style = MaterialTheme.typography.labelMedium)
+            }
         }
+    }
+
+    if (showDiagnostics) {
+        val report = remember { diagnostics() }
+        AlertDialog(
+            onDismissRequest = { showDiagnostics = false },
+            title = { Text(stringResource(R.string.diagnostics_title)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.diagnostics_hint), style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        report,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        modifier = Modifier
+                            .heightIn(max = 320.dp)
+                            .verticalScroll(rememberScrollState()),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    copyToClipboard(context, "Mobile Memo diagnostics", report, sensitive = false)
+                    showDiagnostics = false
+                }) { Text(stringResource(R.string.action_copy)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiagnostics = false }) { Text(stringResource(R.string.action_cancel)) }
+            },
+        )
     }
 
     if (confirmWipe) {

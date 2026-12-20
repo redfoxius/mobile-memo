@@ -2,6 +2,14 @@
 
 The version shown in **Settings → About**. Every build also has a build number (the CI run).
 
+## 0.7.2 — 2026-12-20
+
+- Fixed: after the app locked, unlocking could fail (the fingerprint was accepted but the app stayed locked) and the fingerprint prompt then stopped appearing
+- The fingerprint dialog is shown only once the app is really on screen, and is closed if the app goes to the background while it is open (it could get stuck and block later prompts until another app used the fingerprint)
+- Updated the biometric library to 1.2.0-alpha05, which fixes prompts that stop appearing
+- The app now locks only when none of its screens is visible, with a short pause right after unlocking, so the fingerprint dialog itself can't lock it again
+- Diagnostics on the lock screen: a log of lock and unlock events (no notes or passwords) to copy into a bug report
+
 ## 0.7.1 — 2026-12-20
 
 - Locking now closes the encrypted database instead of only hiding the screen: open drafts are saved, sync and backup finish, then the database is closed and the keys held for it are overwritten
