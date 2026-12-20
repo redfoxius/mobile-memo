@@ -1,5 +1,7 @@
 package io.github.redfoxius.mobilememo.security
 
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.Build
 import android.util.Log
@@ -42,6 +44,54 @@ object Diagnostics {
             appendLine("Mobile Memo $info, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), ${Build.MANUFACTURER} ${Build.MODEL}")
             lines.forEach { appendLine(it) }
         }
+    }
+
+    /**
+     * Records why the previous run of the app ended (crash, freeze, out of memory…), and
+     * the type and code location of any crash in this run, so a crash can be reported.
+     * Exception messages are left out: they could quote data.
+     */
+    fun install(context: Context) {
+        val app = context.applicationContext
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching {
+                val am = app.getSystemService(ActivityManager::class.java)
+                am.getHistoricalProcessExitReasons(app.packageName, 0, 1).firstOrNull()?.let {
+                    log(app, "previous run ended: ${exitReason(it.reason)} at ${time.format(Date(it.timestamp))}, importance=${it.importance}, status=${it.status}")
+                }
+            }
+        }
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, e ->
+            runCatching { log(app, "CRASH on ${thread.name}: ${describe(e)}") }
+            previous?.uncaughtException(thread, e)
+        }
+    }
+
+    private fun describe(e: Throwable): String = buildString {
+        var t: Throwable? = e
+        var depth = 0
+        while (t != null && depth < 4) {
+            if (depth > 0) append("\n    caused by ")
+            append(t.javaClass.name)
+            t.stackTrace.take(8).forEach { append("\n      at ").append(it.toString()) }
+            t = t.cause
+            depth++
+        }
+    }
+
+    private fun exitReason(reason: Int) = when (reason) {
+        ApplicationExitInfo.REASON_CRASH -> "crash"
+        ApplicationExitInfo.REASON_CRASH_NATIVE -> "native crash"
+        ApplicationExitInfo.REASON_ANR -> "not responding (ANR)"
+        ApplicationExitInfo.REASON_LOW_MEMORY -> "low memory"
+        ApplicationExitInfo.REASON_EXIT_SELF -> "exited"
+        ApplicationExitInfo.REASON_SIGNALED -> "killed by signal"
+        ApplicationExitInfo.REASON_USER_REQUESTED -> "stopped by the user"
+        ApplicationExitInfo.REASON_USER_STOPPED -> "force-stopped"
+        ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "excessive resource use"
+        ApplicationExitInfo.REASON_OTHER -> "other"
+        else -> "reason $reason"
     }
 
     private fun load(context: Context) {
