@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.redfoxius.mobilememo.attachments.AttachmentStore
 import io.github.redfoxius.mobilememo.data.BackupCodec
 import io.github.redfoxius.mobilememo.data.InvalidBackupFileException
 import io.github.redfoxius.mobilememo.data.MemoDatabase
@@ -34,7 +35,7 @@ sealed interface BackupEvent {
 /** Which password dialog is open, if any. */
 enum class PasswordPrompt { EXPORT, IMPORT }
 
-class BackupViewModel(private val db: MemoDatabase) : ViewModel() {
+class BackupViewModel(private val db: MemoDatabase, private val attachments: AttachmentStore) : ViewModel() {
 
     private val _working = MutableStateFlow(false)
     val working: StateFlow<Boolean> = _working.asStateFlow()
@@ -79,7 +80,7 @@ class BackupViewModel(private val db: MemoDatabase) : ViewModel() {
         }
         perform {
             try {
-                val bytes = withContext(Dispatchers.IO) { BackupCodec.encode(db.readBackup(), password) }
+                val bytes = withContext(Dispatchers.IO) { BackupCodec.encode(db.readBackup(attachments), password) }
                 withContext(Dispatchers.IO) {
                     resolver.openOutputStream(uri, "wt")!!.use { it.write(bytes) }
                 }
@@ -100,7 +101,7 @@ class BackupViewModel(private val db: MemoDatabase) : ViewModel() {
                     val bytes = resolver.openInputStream(uri)!!.use { it.readBytes() }
                     BackupCodec.decode(bytes, password)
                 }
-                db.importBackup(data)
+                db.importBackup(data, attachments)
                 BackupEvent.Imported(data.memos.size, data.todos.size, data.secrets.size)
             } finally {
                 password.fill('\u0000')
@@ -136,8 +137,8 @@ class BackupViewModel(private val db: MemoDatabase) : ViewModel() {
     override fun onCleared() = clearPending()
 
     companion object {
-        fun factory(db: MemoDatabase): ViewModelProvider.Factory = viewModelFactory {
-            initializer { BackupViewModel(db) }
+        fun factory(db: MemoDatabase, attachments: AttachmentStore): ViewModelProvider.Factory = viewModelFactory {
+            initializer { BackupViewModel(db, attachments) }
         }
     }
 }

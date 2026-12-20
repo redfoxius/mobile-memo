@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.automirrored.outlined.Label
+import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
@@ -55,9 +56,22 @@ fun TagFilterRow(tags: List<String>, selected: String?, onToggle: (String) -> Un
 /** Small pin mark and tag labels for list cards. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PinAndTags(pinned: Boolean, tags: List<String>) {
-    if (!pinned && tags.isEmpty()) return
+fun PinAndTags(pinned: Boolean, tags: List<String>, attachments: Int = 0) {
+    if (!pinned && tags.isEmpty() && attachments == 0) return
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (attachments > 0) {
+            Icon(
+                Icons.Outlined.AttachFile,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                attachments.toString(),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         if (pinned) {
             Icon(
                 Icons.Outlined.PushPin,

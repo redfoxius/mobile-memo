@@ -34,7 +34,7 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         // Read on every create: the intent survives rotation, and MainScreen remembers
         // (in a view model) that it already turned it into a note.
-        val shared = SharedText.from(intent)
+        val shared = SharedText.from(intent, ownAuthority = "$packageName.files")
 
         setContent {
             MobileMemoTheme {
@@ -42,11 +42,15 @@ class MainActivity : FragmentActivity() {
                 val database = vault.database
                 val autoBackup = vault.autoBackup
                 val fileSync = vault.fileSync
-                if (state == Vault.State.Unlocked && database != null && autoBackup != null && fileSync != null) {
+                val attachments = vault.attachments
+                if (state == Vault.State.Unlocked && database != null && autoBackup != null && fileSync != null &&
+                    attachments != null
+                ) {
                     MainScreen(
                         database = database,
                         autoBackup = autoBackup,
                         fileSync = fileSync,
+                        attachmentStore = attachments,
                         onLock = vault::lock,
                         onExternalActivity = vault::expectExternalActivity,
                         shared = shared,
@@ -83,8 +87,11 @@ class MainActivity : FragmentActivity() {
     private fun runBackgroundWork() {
         val sync = vault.fileSync
         val backup = vault.autoBackup
+        val attachments = vault.attachments
         (application as MemoApp).appScope.launch {
             sync?.syncIfEnabled()
+            // Photos of items deleted here or by sync.
+            attachments?.cleanup()
             backup?.runIfDue()
         }
     }

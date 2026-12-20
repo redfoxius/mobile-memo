@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.redfoxius.mobilememo.data.Memo
 import io.github.redfoxius.mobilememo.data.MemoDao
 import io.github.redfoxius.mobilememo.data.Tags
+import io.github.redfoxius.mobilememo.data.newUid
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -27,16 +28,19 @@ data class MemoDraft(
     val body: String,
     val pinned: Boolean = false,
     val tags: List<String> = emptyList(),
+    /** Known before the first save, so photos can be attached to a new note. */
+    val uid: String = original?.uid ?: newUid(),
+    val hasAttachments: Boolean = false,
 ) {
     val isNew get() = original == null
-    val isEmpty get() = title.isBlank() && body.isBlank()
+    val isEmpty get() = title.isBlank() && body.isBlank() && !hasAttachments
 
     fun differsFrom(m: Memo) =
         m.title != title.trim() || m.body != body || m.pinned != pinned || m.tags != Tags.normalize(tags)
 
     /** The saved form of this draft. */
     fun toMemo(now: Long): Memo {
-        val base = original ?: Memo(title = "", body = "", createdAt = now, updatedAt = now)
+        val base = original ?: Memo(title = "", body = "", createdAt = now, updatedAt = now, uid = uid)
         return base.copy(title = title.trim(), body = body, pinned = pinned, tags = Tags.normalize(tags), updatedAt = now)
     }
 
@@ -97,6 +101,24 @@ class MemosViewModel(private val dao: MemoDao) : ViewModel() {
     fun togglePinned() = _draft.update { it?.copy(pinned = !it.pinned) }
 
     fun setTags(tags: List<String>) = _draft.update { it?.copy(tags = Tags.normalize(tags)) }
+
+    private val savingNew = mutableSetOf<String>()
+
+    /**
+     * Called by the editor with whether the note has photos. A new note is saved as soon
+     * as it gets its first photo, so the photo always has a note to belong to.
+     */
+    fun setHasAttachments(has: Boolean) {
+        val d = _draft.value ?: return
+        if (d.hasAttachments != has) _draft.value = d.copy(hasAttachments = has)
+        if (!has || d.original != null || !savingNew.add(d.uid)) return
+        viewModelScope.launch {
+            val memo = d.toMemo(System.currentTimeMillis())
+            val id = dao.insert(memo)
+            _draft.update { cur -> if (cur?.uid == d.uid) cur.copy(original = memo.copy(id = id)) else cur }
+            savingNew.remove(d.uid)
+        }
+    }
 
     /** Saves the draft (if it changed) and closes the editor. An emptied note is removed. */
     fun closeEditor() {

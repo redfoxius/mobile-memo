@@ -154,4 +154,10 @@
     <string name="sync_error_invalid">The sync file is damaged or was made by a newer version of the app.</string>
     <string name="sync_error_failed">Sync failed. Try again.</string>
     <string name="share_target_label">Save as note</string>
+    <string name="attach_camera">Photo</string>
+    <string name="attach_gallery">Gallery</string>
+    <string name="attach_open">Open photo</string>
+    <string name="attach_delete">Delete photo</string>
+    <string name="attach_delete_confirm">Delete this photo?</string>
+    <string name="attach_failed">Could not add the photo</string>
 </resources>

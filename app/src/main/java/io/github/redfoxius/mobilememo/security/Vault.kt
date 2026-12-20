@@ -5,6 +5,7 @@ import android.content.Context
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.UserNotAuthenticatedException
 import android.util.Log
+import io.github.redfoxius.mobilememo.attachments.AttachmentStore
 import io.github.redfoxius.mobilememo.backup.AutoBackup
 import io.github.redfoxius.mobilememo.data.MemoDatabase
 import io.github.redfoxius.mobilememo.sync.FileSync
@@ -48,6 +49,10 @@ class Vault(private val context: Context) {
     var fileSync: FileSync? = null
         private set
 
+    @Volatile
+    var attachments: AttachmentStore? = null
+        private set
+
     private var backgroundedAt = 0L
     private var externalActivityPending = false
 
@@ -65,7 +70,9 @@ class Vault(private val context: Context) {
         _state.value = try {
             val db = withContext(Dispatchers.IO) { openDatabase() }
             database = db
-            autoBackup = AutoBackup(context, db)
+            val store = AttachmentStore(context, db)
+            attachments = store
+            autoBackup = AutoBackup(context, db, store)
             fileSync = FileSync(context, db)
             State.Unlocked
         } catch (e: KeyPermanentlyInvalidatedException) {
@@ -110,6 +117,8 @@ class Vault(private val context: Context) {
             database = null
             autoBackup = null
             fileSync = null
+            attachments = null
+            java.io.File(context.noBackupFilesDir, "attachments").deleteRecursively()
             keyStore.wipe()
         }
         _state.value = State.Locked

@@ -145,3 +145,31 @@ interface TombstoneDao {
     @Query("DELETE FROM tombstones")
     suspend fun deleteAll()
 }
+
+@Dao
+interface AttachmentDao {
+    @Query("SELECT * FROM attachments WHERE owner_uid = :ownerUid ORDER BY created_at")
+    fun observeFor(ownerUid: String): Flow<List<Attachment>>
+
+    @Query("SELECT owner_uid AS ownerUid, COUNT(*) AS count FROM attachments GROUP BY owner_uid")
+    fun observeCounts(): Flow<List<OwnerCount>>
+
+    @Query("SELECT * FROM attachments ORDER BY created_at")
+    suspend fun getAll(): List<Attachment>
+
+    @Insert
+    suspend fun insert(attachment: Attachment): Long
+
+    @Delete
+    suspend fun delete(attachment: Attachment)
+
+    /** Attachments, added before [before], whose note or secret no longer exists. */
+    @Query(
+        """
+        SELECT * FROM attachments
+        WHERE created_at < :before
+          AND owner_uid NOT IN (SELECT uid FROM memos) AND owner_uid NOT IN (SELECT uid FROM secrets)
+        """
+    )
+    suspend fun orphans(before: Long): List<Attachment>
+}

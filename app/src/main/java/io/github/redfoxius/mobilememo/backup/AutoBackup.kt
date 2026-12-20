@@ -6,6 +6,7 @@ import android.net.Uri
 import android.util.Base64
 import android.util.Log
 import androidx.documentfile.provider.DocumentFile
+import io.github.redfoxius.mobilememo.attachments.AttachmentStore
 import io.github.redfoxius.mobilememo.data.BackupCodec
 import io.github.redfoxius.mobilememo.data.BackupKey
 import io.github.redfoxius.mobilememo.data.MemoDatabase
@@ -58,7 +59,11 @@ sealed interface AutoBackupResult {
  * user's backup password once and stored in the (encrypted) settings table, so the
  * files open with that password on any device.
  */
-class AutoBackup(private val context: Context, private val db: MemoDatabase) {
+class AutoBackup(
+    private val context: Context,
+    private val db: MemoDatabase,
+    private val attachments: AttachmentStore,
+) {
 
     private val settings = db.settingDao()
     private val mutex = Mutex()
@@ -110,7 +115,7 @@ class AutoBackup(private val context: Context, private val db: MemoDatabase) {
             val folder = cfg.folderUri
             if (folder == null || key == null) return@withContext AutoBackupResult.NotConfigured
 
-            val plain = BackupCodec.serialize(db.readBackup())
+            val plain = BackupCodec.serialize(db.readBackup(attachments))
             val hash = MessageDigest.getInstance("SHA-256").digest(plain).b64()
             if (hash == values[KEY_LAST_HASH]) {
                 put(KEY_LAST_CHECK, now.toString())

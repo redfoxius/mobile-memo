@@ -1,6 +1,7 @@
 package io.github.redfoxius.mobilememo.data
 
 import androidx.room.withTransaction
+import io.github.redfoxius.mobilememo.attachments.AttachmentStore
 import org.json.JSONArray
 import org.json.JSONObject
 import java.nio.ByteBuffer
@@ -16,7 +17,21 @@ data class BackupData(
     val memos: List<Memo>,
     val todos: List<Todo>,
     val secrets: List<Secret>,
+    val attachments: List<BackupAttachment> = emptyList(),
 )
+
+/**
+ * A photo in a backup. Backups don't carry sync ids, so it points at its note or
+ * secret by position in [BackupData.memos] / [BackupData.secrets].
+ */
+class BackupAttachment(val owner: Owner, val index: Int, val name: String, val jpeg: ByteArray) {
+    enum class Owner { MEMO, SECRET }
+
+    override fun equals(other: Any?) = other is BackupAttachment && owner == other.owner &&
+        index == other.index && name == other.name && jpeg.contentEquals(other.jpeg)
+
+    override fun hashCode() = ((owner.hashCode() * 31 + index) * 31 + name.hashCode()) * 31 + jpeg.contentHashCode()
+}
 
 /** A key derived from a backup password, together with the parameters that produced it. */
 class BackupKey(val salt: ByteArray, val iterations: Int, val key: ByteArray)
@@ -136,6 +151,10 @@ object BackupCodec {
     }
 
     private fun toJson(d: BackupData) = JSONObject()
+        .put("attachments", JSONArray(d.attachments.map {
+            JSONObject().put("owner", it.owner.name.lowercase()).put("index", it.index).put("name", it.name)
+                .put("data", java.util.Base64.getEncoder().encodeToString(it.jpeg))
+        }))
         .put("memos", JSONArray(d.memos.map {
             JSONObject().put("title", it.title).put("body", it.body)
                 .put("createdAt", it.createdAt).put("updatedAt", it.updatedAt)
@@ -152,6 +171,12 @@ object BackupCodec {
         }))
 
     private fun fromJson(o: JSONObject) = BackupData(
+        attachments = o.optJSONArray("attachments").objects().mapNotNull {
+            val owner = runCatching { BackupAttachment.Owner.valueOf(it.getString("owner").uppercase()) }.getOrNull()
+                ?: return@mapNotNull null
+            BackupAttachment(owner, it.getInt("index"), it.optString("name", "photo.jpg"),
+                java.util.Base64.getDecoder().decode(it.getString("data")))
+        },
         memos = o.optJSONArray("memos").objects().map {
             Memo(
                 title = it.getString("title"), body = it.getString("body"),
@@ -180,16 +205,37 @@ object BackupCodec {
         if (this == null) emptyList() else List(length()) { getJSONObject(it) }
 }
 
-/** Everything except items in the trash. */
-suspend fun MemoDatabase.readBackup() = BackupData(
-    memoDao().getAll().filter { it.deletedAt == null },
-    todoDao().getAll(),
-    secretDao().getAll().filter { it.deletedAt == null },
-)
+/** Everything except items in the trash, with their photos if [attachments] is given. */
+suspend fun MemoDatabase.readBackup(attachments: AttachmentStore? = null): BackupData {
+    val memos = memoDao().getAll().filter { it.deletedAt == null }
+    val secrets = secretDao().getAll().filter { it.deletedAt == null }
+    val photos = if (attachments == null) emptyList() else {
+        val memoIndex = memos.withIndex().associate { (i, m) -> m.uid to i }
+        val secretIndex = secrets.withIndex().associate { (i, s) -> s.uid to i }
+        attachmentDao().getAll().mapNotNull { a ->
+            val owner = memoIndex[a.ownerUid]?.let { BackupAttachment.Owner.MEMO to it }
+                ?: secretIndex[a.ownerUid]?.let { BackupAttachment.Owner.SECRET to it }
+                ?: return@mapNotNull null
+            val jpeg = runCatching { attachments.readBytes(a) }.getOrNull() ?: return@mapNotNull null
+            BackupAttachment(owner.first, owner.second, a.name, jpeg)
+        }
+    }
+    return BackupData(memos, todoDao().getAll(), secrets, photos)
+}
 
-/** Adds the backup's rows alongside the existing ones (nothing is overwritten). */
-suspend fun MemoDatabase.importBackup(data: BackupData) = withTransaction {
-    memoDao().insertAll(data.memos.map { it.copy(id = 0) })
-    todoDao().insertAll(data.todos.map { it.copy(id = 0) })
-    secretDao().insertAll(data.secrets.map { it.copy(id = 0) })
+/** Adds the backup's rows (and photos) alongside the existing ones; nothing is overwritten. */
+suspend fun MemoDatabase.importBackup(data: BackupData, attachments: AttachmentStore? = null) {
+    withTransaction {
+        memoDao().insertAll(data.memos.map { it.copy(id = 0) })
+        todoDao().insertAll(data.todos.map { it.copy(id = 0) })
+        secretDao().insertAll(data.secrets.map { it.copy(id = 0) })
+    }
+    if (attachments == null) return
+    for (photo in data.attachments) {
+        val ownerUid = when (photo.owner) {
+            BackupAttachment.Owner.MEMO -> data.memos.getOrNull(photo.index)?.uid
+            BackupAttachment.Owner.SECRET -> data.secrets.getOrNull(photo.index)?.uid
+        } ?: continue
+        runCatching { attachments.addJpeg(ownerUid, photo.jpeg, photo.name) }
+    }
 }

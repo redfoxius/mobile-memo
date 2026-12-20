@@ -38,6 +38,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.redfoxius.mobilememo.R
 import io.github.redfoxius.mobilememo.SharedText
+import io.github.redfoxius.mobilememo.attachments.AttachmentStore
+import io.github.redfoxius.mobilememo.attachments.AttachmentViewer
+import io.github.redfoxius.mobilememo.attachments.AttachmentsViewModel
 import io.github.redfoxius.mobilememo.backup.AutoBackup
 import io.github.redfoxius.mobilememo.data.MemoDatabase
 import io.github.redfoxius.mobilememo.sync.FileSync
@@ -84,6 +87,7 @@ fun MainScreen(
     database: MemoDatabase,
     autoBackup: AutoBackup,
     fileSync: FileSync,
+    attachmentStore: AttachmentStore,
     onLock: () -> Unit,
     onExternalActivity: () -> Unit,
     shared: SharedText? = null,
@@ -93,7 +97,11 @@ fun MainScreen(
     val memos: MemosViewModel = viewModel(factory = MemosViewModel.factory(database.memoDao()))
     val todos: TodosViewModel = viewModel(factory = TodosViewModel.factory(database.todoDao()))
     val secrets: SecretsViewModel = viewModel(factory = SecretsViewModel.factory(database.secretDao()))
-    val backup: BackupViewModel = viewModel(factory = BackupViewModel.factory(database))
+    val backup: BackupViewModel = viewModel(factory = BackupViewModel.factory(database, attachmentStore))
+
+    val attachments: AttachmentsViewModel = viewModel(factory = AttachmentsViewModel.factory(attachmentStore))
+    val attachmentCounts by attachments.counts.collectAsStateWithLifecycle()
+    val viewing by attachments.viewing.collectAsStateWithLifecycle()
 
     val tab by shell.tab.collectAsStateWithLifecycle()
     val memoDraft by memos.draft.collectAsStateWithLifecycle()
@@ -144,6 +152,8 @@ fun MainScreen(
                 shell.shareHandled = true
                 shell.tab.value = Tab.MEMOS
                 memos.openShared(shared.title, shared.text)
+                // Shared photos go straight into the new note; it is saved with the first one.
+                memos.draft.value?.let { attachments.add(it.uid, shared.images) }
             }
         }
         // The shared note was saved (or discarded): back to the app it came from.
@@ -152,12 +162,20 @@ fun MainScreen(
         }
     }
 
+    val photoFailed = stringResource(R.string.attach_failed)
+    LaunchedEffect(attachments) { attachments.errors.collect { snackbar.showSnackbar(photoFailed) } }
+
+    viewing?.let {
+        AttachmentViewer(it, attachments)
+        return
+    }
+
     memoDraft?.let { draft ->
-        MemoEditor(draft, memos, onTrashed = { m -> offerUndo(memoDeleted) { memos.restore(m) } })
+        MemoEditor(draft, memos, attachments, onExternalActivity, onTrashed = { m -> offerUndo(memoDeleted) { memos.restore(m) } })
         return
     }
     secretDraft?.let { draft ->
-        SecretEditor(draft, secrets, onTrashed = { s -> offerUndo(secretDeleted) { secrets.restore(s) } })
+        SecretEditor(draft, secrets, attachments, onExternalActivity, onTrashed = { s -> offerUndo(secretDeleted) { secrets.restore(s) } })
         return
     }
 
@@ -215,9 +233,9 @@ fun MainScreen(
     ) { padding ->
         Box(Modifier.fillMaxSize()) {
             when (tab) {
-                Tab.MEMOS -> MemosList(memos, padding)
+                Tab.MEMOS -> MemosList(memos, padding, attachmentCounts)
                 Tab.TODOS -> TodosList(todos, padding, onDeleted = { t -> offerUndo(todoDeleted) { todos.restore(t) } })
-                Tab.SECRETS -> SecretsList(secrets, padding)
+                Tab.SECRETS -> SecretsList(secrets, padding, attachmentCounts)
             }
         }
     }

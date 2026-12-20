@@ -13,7 +13,8 @@ A simple Android app for notes, to-dos and secrets (passwords, PINs, keys). Ever
 - Move secrets to and from KeePass (`.kdbx`) and Bitwarden (`.json`, `.csv`)
 - Tags, pinning and a trash for notes and secrets
 - Markdown in notes, with checkboxes you can tick in place
-- Save text from other apps with **Share → Save as note**
+- Photo attachments (e.g. document scans) on notes and secrets, stored encrypted
+- Save text and photos from other apps with **Share → Save as note**
 - Offline sync between devices through a folder that Syncthing or Nextcloud already syncs
 - Material 3 with dynamic colors (Android 12+) and dark theme; English and Ukrainian UI
 
@@ -61,6 +62,15 @@ Choose a folder and a backup password, then turn on **Back up automatically** (d
 ### Backup file format
 
 `.mmbak`: `"MMEMO"`, a version byte, the PBKDF2 iteration count, a 16-byte salt and a 12-byte IV, followed by the AES-256-GCM-encrypted JSON. The key is derived with PBKDF2-HMAC-SHA256 (600,000 iterations), and the header is authenticated as GCM associated data. Manual **Import** adds the file's notes, to-dos and secrets to the existing ones; nothing is overwritten. The password cannot be recovered. Anyone who has a backup file can try to guess its password offline, so use a long one.
+
+## Photo attachments
+
+Notes and secrets can hold photos, for example scans of documents: take one with the camera or pick from the gallery (several at once), or share photos from another app.
+
+- Each photo is re-encoded as JPEG (at most 2048 px on the long side), which also removes EXIF data such as GPS location, and stored as its own AES-256-GCM-encrypted file in the app's private storage. The key is random and lives inside the encrypted database, so photos can only be read while the app is unlocked. Nothing is written to the gallery or a shared folder; a camera photo is deleted as soon as it is encrypted.
+- Photos are viewed inside the app (pinch to zoom, double tap to reset); screenshots are blocked there as everywhere in the app.
+- Photos are included in backups (manual and automatic), so `.mmbak` files grow with them.
+- They are **not** synced between devices (the sync file stays small); a note synced to another device arrives without its photos.
 
 ## Sync between devices
 

@@ -50,6 +50,26 @@ data class Secret(
 )
 
 /**
+ * A photo attached to a note or secret. The image itself is an encrypted file named
+ * after [uid] (see AttachmentStore); this row holds what the UI needs.
+ */
+@Entity(tableName = "attachments", indices = [Index(value = ["owner_uid"])])
+data class Attachment(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val uid: String = newUid(),
+    /** uid of the note or secret it belongs to. */
+    @ColumnInfo(name = "owner_uid") val ownerUid: String,
+    val name: String,
+    val mime: String,
+    val size: Long,
+    val width: Int,
+    val height: Int,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+)
+
+data class OwnerCount(val ownerUid: String, val count: Int)
+
+/**
  * Marks an item deleted for good, so sync can delete it on other devices too.
  * Written by SQL triggers on every delete from memos, todos and secrets.
  */
