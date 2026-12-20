@@ -2,6 +2,7 @@ package io.github.redfoxius.mobilememo
 
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.setContent
@@ -20,6 +21,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.lifecycleScope
+import io.github.redfoxius.mobilememo.security.Diagnostics
 import io.github.redfoxius.mobilememo.security.Vault
 import io.github.redfoxius.mobilememo.ui.LockScreen
 import io.github.redfoxius.mobilememo.ui.MainScreen
@@ -35,6 +37,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Diagnostics.log(this, "activity created, restored=${savedInstanceState != null}")
+        createPrompt()
         // No screenshots, screen recording or previews in the recent apps list.
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         enableEdgeToEdge()
@@ -78,6 +82,7 @@ class MainActivity : AppCompatActivity() {
                         autoPrompt = !vault.lockedByUser,
                         onUnlock = ::authenticate,
                         onWipe = { lifecycleScope.launch { vault.wipe() } },
+                        diagnostics = { Diagnostics.report(this@MainActivity) },
                     )
                 }
             }
@@ -104,13 +109,13 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
-        vault.onAppForeground()
+        vault.onActivityStarted()
     }
 
     override fun onStop() {
         super.onStop()
         // Leaving the app locks it and closes the database (rotation doesn't).
-        if (!isChangingConfigurations) vault.onAppBackground()
+        vault.onActivityStopped(isChangingConfigurations)
     }
 
     override fun onDestroy() {
@@ -118,8 +123,56 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
+    /**
+     * One prompt per activity, created in onCreate as AndroidX recommends. Its result goes
+     * to the app-level Vault, so it isn't lost if this activity is recreated meanwhile.
+     */
+    private lateinit var prompt: BiometricPrompt
+    private var promptShowing = false
+    private var promptShownAt = 0L
+
+    private fun createPrompt() {
+        val callback = object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                promptShowing = false
+                vault.onAuthenticatedAsync()
+            }
+
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                promptShowing = false
+                Diagnostics.log(this@MainActivity, "prompt error $errorCode")
+                val cancelled = errorCode == BiometricPrompt.ERROR_USER_CANCELED ||
+                    errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON ||
+                    errorCode == BiometricPrompt.ERROR_CANCELED
+                if (!cancelled) Toast.makeText(this@MainActivity, errString, Toast.LENGTH_LONG).show()
+            }
+
+            override fun onAuthenticationFailed() {
+                // A finger that wasn't recognised; the prompt stays open for another try.
+                Diagnostics.log(this@MainActivity, "prompt: not recognised")
+            }
+        }
+        prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this), callback)
+    }
+
     private fun authenticate() {
-        if (!vault.isDeviceSecure()) return
+        if (!vault.isDeviceSecure()) {
+            Diagnostics.log(this, "prompt not shown: no screen lock on the device")
+            return
+        }
+        // A prompt we think is still open but the user can't see (its result never came):
+        // cancel it, then ask again a moment later.
+        if (promptShowing && SystemClock.elapsedRealtime() - promptShownAt > 1_000) {
+            Diagnostics.log(this, "prompt seemed stuck; cancelling it")
+            prompt.cancelAuthentication()
+            promptShowing = false
+            window.decorView.postDelayed({ if (!isFinishing) authenticate() }, 500)
+            return
+        }
+        if (promptShowing) {
+            Diagnostics.log(this, "prompt already showing")
+            return
+        }
         val authenticators = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             BIOMETRIC_STRONG or DEVICE_CREDENTIAL
         } else {
@@ -131,19 +184,10 @@ class MainActivity : AppCompatActivity() {
             .setSubtitle(getString(R.string.lock_prompt_subtitle))
             .setAllowedAuthenticators(authenticators)
             .build()
-        val callback = object : BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                lifecycleScope.launch { vault.onAuthenticated() }
-            }
-
-            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                val cancelled = errorCode == BiometricPrompt.ERROR_USER_CANCELED ||
-                    errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON ||
-                    errorCode == BiometricPrompt.ERROR_CANCELED
-                if (!cancelled) Toast.makeText(this@MainActivity, errString, Toast.LENGTH_LONG).show()
-            }
-        }
-        BiometricPrompt(this, ContextCompat.getMainExecutor(this), callback).authenticate(info)
+        Diagnostics.log(this, "prompt requested, lifecycle=${lifecycle.currentState}")
+        promptShowing = true
+        promptShownAt = SystemClock.elapsedRealtime()
+        prompt.authenticate(info)
     }
 
     private companion object {

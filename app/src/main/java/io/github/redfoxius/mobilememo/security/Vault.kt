@@ -4,6 +4,7 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.UserNotAuthenticatedException
+import android.os.SystemClock
 import android.util.Log
 import io.github.redfoxius.mobilememo.attachments.AttachmentStore
 import io.github.redfoxius.mobilememo.backup.AutoBackup
@@ -13,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -58,6 +60,11 @@ class Vault(private val context: Context) {
     private val _state = MutableStateFlow<State>(State.Locked)
     val state: StateFlow<State> = _state.asStateFlow()
 
+    private fun setState(new: State) {
+        Diagnostics.log(context, "state ${_state.value} -> $new")
+        _state.value = new
+    }
+
     @Volatile
     var database: MemoDatabase? = null
         private set
@@ -79,6 +86,8 @@ class Vault(private val context: Context) {
     private val listeners = mutableSetOf<SessionListener>()
 
     @Volatile private var externalActivityPending = false
+    @Volatile private var startedActivities = 0
+    @Volatile private var unlockedAt = 0L
 
     /** Set by a manual lock, so the lock screen doesn't ask for the fingerprint right away. */
     @Volatile var lockedByUser = false
@@ -92,11 +101,11 @@ class Vault(private val context: Context) {
     suspend fun onAuthenticated() = sessionMutex.withLock {
         lockedByUser = false
         if (database != null) {
-            _state.value = State.Unlocked
+            setState(State.Unlocked)
             return@withLock
         }
-        _state.value = State.Unlocking
-        _state.value = try {
+        setState(State.Unlocking)
+        setState(try {
             val db = withContext(Dispatchers.IO) { openDatabase() }
             database = db
             val store = AttachmentStore(context, db)
@@ -108,14 +117,27 @@ class Vault(private val context: Context) {
             State.Unlocked
         } catch (e: KeyPermanentlyInvalidatedException) {
             Log.w(TAG, "Database key was invalidated", e)
+            Diagnostics.log(context, "open failed: key invalidated")
             State.Failed(FailureReason.KEY_INVALIDATED)
         } catch (e: UserNotAuthenticatedException) {
             Log.w(TAG, "Keystore did not accept the authentication", e)
+            Diagnostics.log(context, "open failed: user not authenticated")
             State.Failed(FailureReason.AUTH_REJECTED)
         } catch (e: Exception) {
             Log.e(TAG, "Could not open the database", e)
+            Diagnostics.log(context, "open failed: ${e.javaClass.simpleName}")
             State.Failed(FailureReason.UNKNOWN)
-        }
+        })
+        if (_state.value == State.Unlocked) unlockedAt = SystemClock.elapsedRealtime()
+    }
+
+    /**
+     * For the BiometricPrompt callback: runs in the app's scope, not an activity's, so
+     * the result isn't lost if the activity is recreated while the prompt is showing.
+     */
+    fun onAuthenticatedAsync() {
+        Diagnostics.log(context, "prompt succeeded")
+        scope.launch { onAuthenticated() }
     }
 
     /** Runs [block] as part of the session: locking waits for it before closing the database. */
@@ -138,7 +160,7 @@ class Vault(private val context: Context) {
     /** The lock button. */
     fun lockNow() {
         lockedByUser = true
-        endSession()
+        endSession("lock button")
     }
 
     /**
@@ -149,22 +171,51 @@ class Vault(private val context: Context) {
         externalActivityPending = true
     }
 
-    /** The app went to the background: lock, unless it opened a picker or the camera itself. */
-    fun onAppBackground() {
-        if (externalActivityPending) return
-        endSession()
-    }
-
-    fun onAppForeground() {
+    /** Call from every activity's onStart. */
+    fun onActivityStarted() {
+        startedActivities++
         externalActivityPending = false
+        Diagnostics.log(context, "activity started ($startedActivities)")
     }
 
-    private fun endSession() {
+    /**
+     * Call from every activity's onStop. When no activity of the app is visible any
+     * more, the app has gone to the background: lock, unless it opened a picker or the
+     * camera itself. Right after unlocking, wait a moment first: on some phones the
+     * fingerprint dialog briefly stops the activity.
+     */
+    fun onActivityStopped(changingConfigurations: Boolean) {
+        if (changingConfigurations) {
+            Diagnostics.log(context, "activity stopped for a configuration change")
+            return
+        }
+        startedActivities = (startedActivities - 1).coerceAtLeast(0)
+        Diagnostics.log(context, "activity stopped ($startedActivities), external=$externalActivityPending")
+        if (startedActivities > 0 || externalActivityPending) return
+        val sinceUnlock = SystemClock.elapsedRealtime() - unlockedAt
+        if (sinceUnlock < UNLOCK_GRACE_MS) {
+            scope.launch {
+                delay(UNLOCK_GRACE_MS - sinceUnlock)
+                if (startedActivities == 0 && !externalActivityPending) endSession("background")
+            }
+        } else {
+            endSession("background")
+        }
+    }
+
+    private fun endSession(reason: String) {
         if (_state.value != State.Unlocked) return
-        _state.value = State.Locking
+        Diagnostics.log(context, "locking: $reason")
+        setState(State.Locking)
         scope.launch {
-            closeSession()
-            _state.value = State.Locked
+            try {
+                closeSession()
+            } catch (e: Exception) {
+                // Never stay stuck on "Locking": whatever happened, show the lock screen.
+                Log.e(TAG, "Closing the session failed", e)
+                Diagnostics.log(context, "closing failed: ${e.javaClass.simpleName}")
+            }
+            setState(State.Locked)
         }
     }
 
@@ -215,7 +266,7 @@ class Vault(private val context: Context) {
             java.io.File(context.noBackupFilesDir, "attachments").deleteRecursively()
             keyStore.wipe()
         }
-        _state.value = State.Locked
+        setState(State.Locked)
     }
 
     private fun openDatabase(): MemoDatabase {
@@ -232,5 +283,6 @@ class Vault(private val context: Context) {
     private companion object {
         const val TAG = "Vault"
         const val SESSION_WORK_TIMEOUT_MS = 20_000L
+        const val UNLOCK_GRACE_MS = 2_000L
     }
 }

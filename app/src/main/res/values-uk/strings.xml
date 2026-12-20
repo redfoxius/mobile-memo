@@ -168,4 +168,6 @@
     <string name="about_license">Ліцензія</string>
     <string name="language_title">Мова</string>
     <string name="language_system">Як у системі</string>
+    <string name="diagnostics_title">Діагностика</string>
+    <string name="diagnostics_hint">Події блокування й розблокування, щоб повідомити про проблему. Нотаток, паролів і ключів тут немає.</string>
 </resources>

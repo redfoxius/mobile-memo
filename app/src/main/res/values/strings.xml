@@ -168,4 +168,6 @@
     <string name="about_license">License</string>
     <string name="language_title">Language</string>
     <string name="language_system">System default</string>
+    <string name="diagnostics_title">Diagnostics</string>
+    <string name="diagnostics_hint">Lock and unlock events, for reporting a problem. No notes, passwords or keys are included.</string>
 </resources>
