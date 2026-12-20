@@ -7,12 +7,15 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.redfoxius.mobilememo.data.Memo
 import io.github.redfoxius.mobilememo.data.MemoDao
+import io.github.redfoxius.mobilememo.data.Tags
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -22,8 +25,24 @@ data class MemoDraft(
     val original: Memo?,
     val title: String,
     val body: String,
+    val pinned: Boolean = false,
+    val tags: List<String> = emptyList(),
 ) {
     val isNew get() = original == null
+    val isEmpty get() = title.isBlank() && body.isBlank()
+
+    fun differsFrom(m: Memo) =
+        m.title != title.trim() || m.body != body || m.pinned != pinned || m.tags != Tags.normalize(tags)
+
+    /** The saved form of this draft. */
+    fun toMemo(now: Long): Memo {
+        val base = original ?: Memo(title = "", body = "", createdAt = now, updatedAt = now)
+        return base.copy(title = title.trim(), body = body, pinned = pinned, tags = Tags.normalize(tags), updatedAt = now)
+    }
+
+    companion object {
+        fun of(m: Memo) = MemoDraft(m, m.title, m.body, m.pinned, m.tags)
+    }
 }
 
 class MemosViewModel(private val dao: MemoDao) : ViewModel() {
@@ -31,10 +50,21 @@ class MemosViewModel(private val dao: MemoDao) : ViewModel() {
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val memos: StateFlow<List<Memo>> = _query
-        .flatMapLatest { q -> if (q.isBlank()) dao.observeAll() else dao.search(q.trim()) }
+    private val _tag = MutableStateFlow<String?>(null)
+    val tag: StateFlow<String?> = _tag.asStateFlow()
+
+    /** Every tag in use, for the filter row and for suggestions in the editor. */
+    val allTags: StateFlow<List<String>> = dao.observeAll()
+        .map { list -> Tags.all(list.map { it.tags }) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val memos: StateFlow<List<Memo>> = combine(
+        _query.flatMapLatest { q -> if (q.isBlank()) dao.observeAll() else dao.search(q.trim()) },
+        _tag,
+    ) { list, tag ->
+        if (tag == null) list else list.filter { m -> m.tags.any { it.equals(tag, ignoreCase = true) } }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _draft = MutableStateFlow<MemoDraft?>(null)
     val draft: StateFlow<MemoDraft?> = _draft.asStateFlow()
@@ -43,46 +73,57 @@ class MemosViewModel(private val dao: MemoDao) : ViewModel() {
         _query.value = value
     }
 
+    /** Selects a tag to filter by; selecting the same tag again clears the filter. */
+    fun toggleTagFilter(tag: String) = _tag.update { if (it == tag) null else tag }
+
     fun openNew() {
-        _draft.value = MemoDraft(original = null, title = "", body = "")
+        // A new note made while filtering by a tag gets that tag.
+        _draft.value = MemoDraft(original = null, title = "", body = "", tags = listOfNotNull(_tag.value))
     }
 
     fun open(memo: Memo) {
-        _draft.value = MemoDraft(original = memo, title = memo.title, body = memo.body)
+        _draft.value = MemoDraft.of(memo)
     }
 
     fun updateTitle(value: String) = _draft.update { it?.copy(title = value) }
 
     fun updateBody(value: String) = _draft.update { it?.copy(body = value) }
 
+    fun togglePinned() = _draft.update { it?.copy(pinned = !it.pinned) }
+
+    fun setTags(tags: List<String>) = _draft.update { it?.copy(tags = Tags.normalize(tags)) }
+
     /** Saves the draft (if it changed) and closes the editor. An emptied note is removed. */
     fun closeEditor() {
         val d = _draft.value ?: return
         _draft.value = null
         val original = d.original
-        val empty = d.title.isBlank() && d.body.isBlank()
         viewModelScope.launch {
             val now = System.currentTimeMillis()
             when {
-                original == null && !empty ->
-                    dao.insert(Memo(title = d.title.trim(), body = d.body, createdAt = now, updatedAt = now))
-                original != null && empty -> dao.delete(original)
-                original != null && (original.title != d.title.trim() || original.body != d.body) ->
-                    dao.update(original.copy(title = d.title.trim(), body = d.body, updatedAt = now))
+                original == null && !d.isEmpty -> dao.insert(d.toMemo(now))
+                original != null && d.isEmpty -> dao.delete(original)
+                original != null && d.differsFrom(original) -> dao.update(d.toMemo(now))
             }
         }
     }
 
-    /** Deletes the note open in the editor. Returns it so the caller can offer undo. */
-    fun deleteOpen(): Memo? {
-        val original = _draft.value?.original
+    /** Moves the open note (with any edits) to the trash. Returns it so the caller can offer undo. */
+    fun trashOpen(): Memo? {
+        val d = _draft.value ?: return null
         _draft.value = null
-        if (original != null) viewModelScope.launch { dao.delete(original) }
-        return original
+        if (d.original == null) return null
+        val now = System.currentTimeMillis()
+        val trashed = d.toMemo(now).copy(deletedAt = now)
+        viewModelScope.launch { dao.update(trashed) }
+        return trashed
     }
 
+    /** Undo for [trashOpen]. */
     fun restore(memo: Memo) {
-        viewModelScope.launch { dao.insert(memo) }
+        viewModelScope.launch {
+            dao.update(memo.copy(deletedAt = null, updatedAt = System.currentTimeMillis()))
+        }
     }
 
     companion object {

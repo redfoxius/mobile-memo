@@ -7,6 +7,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.StickyNote2
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.CheckBox
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
@@ -47,6 +48,8 @@ import io.github.redfoxius.mobilememo.ui.secrets.SecretEditor
 import io.github.redfoxius.mobilememo.ui.secrets.SecretsList
 import io.github.redfoxius.mobilememo.ui.secrets.SecretsViewModel
 import io.github.redfoxius.mobilememo.ui.todos.TodosList
+import io.github.redfoxius.mobilememo.ui.trash.TrashScreen
+import io.github.redfoxius.mobilememo.ui.trash.TrashViewModel
 import io.github.redfoxius.mobilememo.ui.todos.TodosViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -61,6 +64,7 @@ enum class Tab(val label: Int, val icon: ImageVector) {
 class ShellViewModel : ViewModel() {
     val tab = MutableStateFlow(Tab.MEMOS)
     val showSettings = MutableStateFlow(false)
+    val showTrash = MutableStateFlow(false)
 }
 
 /**
@@ -100,6 +104,14 @@ fun MainScreen(
         }
     }
 
+    // Created here so the old trash is purged on every start, not only when the trash is opened.
+    val trash: TrashViewModel = viewModel(factory = TrashViewModel.factory(database.memoDao(), database.secretDao()))
+    val showTrash by shell.showTrash.collectAsStateWithLifecycle()
+    if (showTrash) {
+        TrashScreen(trash, onClose = { shell.showTrash.value = false })
+        return
+    }
+
     val showSettings by shell.showSettings.collectAsStateWithLifecycle()
     if (showSettings) {
         val autoBackupVm: AutoBackupViewModel = viewModel(factory = AutoBackupViewModel.factory(autoBackup))
@@ -115,11 +127,11 @@ fun MainScreen(
     }
 
     memoDraft?.let { draft ->
-        MemoEditor(draft, memos, onDeleted = { m -> offerUndo(memoDeleted) { memos.restore(m) } })
+        MemoEditor(draft, memos, onTrashed = { m -> offerUndo(memoDeleted) { memos.restore(m) } })
         return
     }
     secretDraft?.let { draft ->
-        SecretEditor(draft, secrets, onDeleted = { s -> offerUndo(secretDeleted) { secrets.restore(s) } })
+        SecretEditor(draft, secrets, onTrashed = { s -> offerUndo(secretDeleted) { secrets.restore(s) } })
         return
     }
 
@@ -135,6 +147,11 @@ fun MainScreen(
                     }
                     IconButton(onClick = onLock) {
                         Icon(Icons.Outlined.Lock, contentDescription = stringResource(R.string.action_lock))
+                    }
+                    if (tab != Tab.TODOS) {
+                        IconButton(onClick = { shell.showTrash.value = true }) {
+                            Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.trash_title))
+                        }
                     }
                     IconButton(onClick = { shell.showSettings.value = true }) {
                         Icon(Icons.Outlined.Settings, contentDescription = stringResource(R.string.settings_title))

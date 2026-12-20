@@ -13,8 +13,7 @@
     <string name="memo_title">Title</string>
     <string name="memo_body">Note</string>
     <string name="memo_untitled">Untitled</string>
-    <string name="memo_delete_title">Delete this note?</string>
-    <string name="memo_deleted">Note deleted</string>
+    <string name="memo_deleted">Note moved to trash</string>
 
     <string name="todo_add_hint">Add a task</string>
     <string name="todo_add">Add</string>
@@ -42,8 +41,7 @@
     <string name="secret_show">Show password</string>
     <string name="secret_hide">Hide password</string>
     <string name="secret_generate">Generate password</string>
-    <string name="secret_delete_title">Delete this secret?</string>
-    <string name="secret_deleted">Secret deleted</string>
+    <string name="secret_deleted">Secret moved to trash</string>
     <string name="action_copy">Copy</string>
     <string name="copied">Copied</string>
 
@@ -119,4 +117,19 @@
     <string name="transfer_invalid">This file format is not recognised</string>
     <string name="transfer_bw_account">This Bitwarden export is locked to the account. In Bitwarden, export again as \"Password protected\", or as .json or .csv.</string>
     <string name="transfer_bw_argon">This Bitwarden export uses Argon2, which is not supported yet. Export as .json or .csv instead.</string>
+    <string name="pinned">Pinned</string>
+    <string name="action_pin">Pin</string>
+    <string name="action_unpin">Unpin</string>
+    <string name="action_trash">Move to trash</string>
+    <string name="tag_add">Add tag</string>
+    <string name="tag_remove">Remove tag %1$s</string>
+    <string name="trash_title">Trash</string>
+    <string name="trash_empty">Empty</string>
+    <string name="trash_empty_confirm">Delete everything in the trash for good?</string>
+    <string name="trash_nothing">The trash is empty. Deleted notes and secrets stay here for %1$d days.</string>
+    <string name="trash_hint">Items are deleted for good after %1$d days.</string>
+    <string name="trash_deleted_at">Deleted %1$s</string>
+    <string name="trash_restore">Restore</string>
+    <string name="trash_delete_forever">Delete forever</string>
+    <string name="trash_delete_forever_confirm">Delete for good? This cannot be undone.</string>
 </resources>

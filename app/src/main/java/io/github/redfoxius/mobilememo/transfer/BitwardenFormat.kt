@@ -77,6 +77,8 @@ object BitwardenFormat {
 
     private fun parseItems(root: JSONObject): ImportResult {
         val items = root.optJSONArray("items") ?: throw TransferException(TransferProblem.INVALID_FILE)
+        // Bitwarden folders become tags.
+        val folders = root.optJSONArray("folders").objects().associate { it.str("id") to it.str("name") }
         var skipped = 0
         val result = mutableListOf<ImportedSecret>()
         for (i in 0 until items.length()) {
@@ -88,6 +90,8 @@ object BitwardenFormat {
                     extras += f.str("name").ifBlank { "Field" } to f.str("value")
                 }
             }
+            val tags = listOfNotNull(folders[item.str("folderId")]?.takeIf { it.isNotBlank() })
+            val pinned = item.optBoolean("favorite")
             when (item.optInt("type")) {
                 TYPE_LOGIN -> {
                     val login = item.optJSONObject("login") ?: JSONObject()
@@ -100,11 +104,15 @@ object BitwardenFormat {
                         password = login.str("password"),
                         url = uris.firstOrNull().orEmpty(),
                         notes = Transfer.notesWithExtras(item.str("notes"), extras),
+                        tags = tags,
+                        pinned = pinned,
                     )
                 }
                 TYPE_SECURE_NOTE -> result += ImportedSecret(
                     name = item.str("name"),
                     notes = Transfer.notesWithExtras(item.str("notes"), extras),
+                    tags = tags,
+                    pinned = pinned,
                 )
                 else -> skipped++ // cards, identities, SSH keys
             }
@@ -112,19 +120,23 @@ object BitwardenFormat {
         return ImportResult(result, skipped)
     }
 
-    private fun unencryptedExport(secrets: List<Secret>) = JSONObject()
+    private fun unencryptedExport(secrets: List<Secret>): JSONObject {
+        // Bitwarden has one folder per item: the first tag becomes the folder.
+        val folderIds = secrets.mapNotNull { it.tags.firstOrNull() }.distinct()
+            .associateWith { UUID.randomUUID().toString() }
+        return JSONObject()
         .put("encrypted", false)
-        .put("folders", JSONArray())
+        .put("folders", JSONArray(folderIds.map { (name, id) -> JSONObject().put("id", id).put("name", name) }))
         .put("items", JSONArray(secrets.map { s ->
             JSONObject()
                 .put("id", UUID.randomUUID().toString())
                 .put("organizationId", JSONObject.NULL)
-                .put("folderId", JSONObject.NULL)
+                .put("folderId", s.tags.firstOrNull()?.let(folderIds::get) ?: JSONObject.NULL)
                 .put("type", TYPE_LOGIN)
                 .put("reprompt", 0)
                 .put("name", s.name.ifBlank { "Untitled" })
                 .put("notes", s.notes.ifEmpty { null } ?: JSONObject.NULL)
-                .put("favorite", false)
+                .put("favorite", s.pinned)
                 .put("login", JSONObject()
                     .put("uris", if (s.url.isBlank()) JSONArray() else JSONArray(listOf(
                         JSONObject().put("match", JSONObject.NULL).put("uri", s.url),
@@ -134,6 +146,7 @@ object BitwardenFormat {
                     .put("totp", JSONObject.NULL))
                 .put("collectionIds", JSONObject.NULL)
         }))
+    }
 
     // ---- crypto ----
 

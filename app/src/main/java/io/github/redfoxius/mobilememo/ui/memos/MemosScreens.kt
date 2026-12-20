@@ -33,9 +33,6 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -45,14 +42,19 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.redfoxius.mobilememo.R
 import io.github.redfoxius.mobilememo.data.Memo
-import io.github.redfoxius.mobilememo.ui.ConfirmDeleteDialog
 import io.github.redfoxius.mobilememo.ui.EmptyState
+import io.github.redfoxius.mobilememo.ui.PinAndTags
+import io.github.redfoxius.mobilememo.ui.PinButton
+import io.github.redfoxius.mobilememo.ui.TagEditor
+import io.github.redfoxius.mobilememo.ui.TagFilterRow
 import io.github.redfoxius.mobilememo.ui.relativeTime
 
 @Composable
 fun MemosList(viewModel: MemosViewModel, contentPadding: PaddingValues) {
     val memos by viewModel.memos.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
+    val allTags by viewModel.allTags.collectAsStateWithLifecycle()
+    val tag by viewModel.tag.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize().padding(contentPadding)) {
         OutlinedTextField(
@@ -70,11 +72,12 @@ fun MemosList(viewModel: MemosViewModel, contentPadding: PaddingValues) {
             },
             singleLine = true,
         )
+        TagFilterRow(allTags, tag, viewModel::toggleTagFilter)
         when {
-            memos.isEmpty() && query.isNotBlank() -> EmptyState(stringResource(R.string.memos_search_empty))
+            memos.isEmpty() && (query.isNotBlank() || tag != null) -> EmptyState(stringResource(R.string.memos_search_empty))
             memos.isEmpty() -> EmptyState(stringResource(R.string.memos_empty))
             else -> LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 88.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(memos, key = { it.id }) { memo ->
@@ -105,6 +108,8 @@ private fun MemoCard(memo: Memo, onClick: () -> Unit, modifier: Modifier = Modif
                 )
             }
             Spacer(Modifier.height(8.dp))
+            PinAndTags(memo.pinned, memo.tags)
+            if (memo.pinned || memo.tags.isNotEmpty()) Spacer(Modifier.height(4.dp))
             Text(
                 relativeTime(memo.updatedAt),
                 style = MaterialTheme.typography.labelSmall,
@@ -116,8 +121,8 @@ private fun MemoCard(memo: Memo, onClick: () -> Unit, modifier: Modifier = Modif
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MemoEditor(draft: MemoDraft, viewModel: MemosViewModel, onDeleted: (Memo) -> Unit) {
-    var confirmDelete by remember { mutableStateOf(false) }
+fun MemoEditor(draft: MemoDraft, viewModel: MemosViewModel, onTrashed: (Memo) -> Unit) {
+    val allTags by viewModel.allTags.collectAsStateWithLifecycle()
     BackHandler { viewModel.closeEditor() }
 
     val transparent = TextFieldDefaults.colors(
@@ -137,9 +142,10 @@ fun MemoEditor(draft: MemoDraft, viewModel: MemosViewModel, onDeleted: (Memo) ->
                     }
                 },
                 actions = {
+                    PinButton(draft.pinned, viewModel::togglePinned)
                     if (!draft.isNew) {
-                        IconButton(onClick = { confirmDelete = true }) {
-                            Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.action_delete))
+                        IconButton(onClick = { viewModel.trashOpen()?.let(onTrashed) }) {
+                            Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.action_trash))
                         }
                     }
                 },
@@ -172,17 +178,12 @@ fun MemoEditor(draft: MemoDraft, viewModel: MemosViewModel, onDeleted: (Memo) ->
                 colors = transparent,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             )
+            TagEditor(
+                tags = draft.tags,
+                suggestions = allTags,
+                onChange = viewModel::setTags,
+                modifier = Modifier.padding(16.dp),
+            )
         }
-    }
-
-    if (confirmDelete) {
-        ConfirmDeleteDialog(
-            title = stringResource(R.string.memo_delete_title),
-            onConfirm = {
-                confirmDelete = false
-                viewModel.deleteOpen()?.let(onDeleted)
-            },
-            onDismiss = { confirmDelete = false },
-        )
     }
 }

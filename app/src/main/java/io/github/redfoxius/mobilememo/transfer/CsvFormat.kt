@@ -28,6 +28,8 @@ object CsvFormat {
         val totp = col(TOTP)
         val type = col(TYPE)
         val fields = header.indexOf("fields").takeIf { it >= 0 }
+        val folder = header.indexOf("folder").takeIf { it >= 0 }
+        val favorite = header.indexOf("favorite").takeIf { it >= 0 }
 
         var skipped = 0
         val result = rows.drop(1)
@@ -53,6 +55,8 @@ object CsvFormat {
                     password = at(password),
                     url = at(url),
                     notes = Transfer.notesWithExtras(at(notes), extras),
+                    tags = listOf(at(folder)).filter { it.isNotBlank() },
+                    pinned = at(favorite).trim().let { it == "1" || it.equals("true", ignoreCase = true) },
                 )
             }
         return ImportResult(result, skipped)

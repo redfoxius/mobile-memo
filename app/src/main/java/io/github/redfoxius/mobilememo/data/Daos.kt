@@ -10,14 +10,21 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface MemoDao {
-    @Query("SELECT * FROM memos ORDER BY updated_at DESC")
+    @Query("SELECT * FROM memos WHERE deleted_at IS NULL ORDER BY pinned DESC, updated_at DESC")
     fun observeAll(): Flow<List<Memo>>
+
+    @Query("SELECT * FROM memos WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC")
+    fun observeTrash(): Flow<List<Memo>>
+
+    @Query("DELETE FROM memos WHERE deleted_at IS NOT NULL AND deleted_at < :before")
+    suspend fun purgeTrash(before: Long)
 
     @Query(
         """
         SELECT * FROM memos
-        WHERE title LIKE '%' || :query || '%' OR body LIKE '%' || :query || '%'
-        ORDER BY updated_at DESC
+        WHERE deleted_at IS NULL
+          AND (title LIKE '%' || :query || '%' OR body LIKE '%' || :query || '%' OR tags LIKE '%' || :query || '%')
+        ORDER BY pinned DESC, updated_at DESC
         """
     )
     fun search(query: String): Flow<List<Memo>>
@@ -68,8 +75,14 @@ interface TodoDao {
 
 @Dao
 interface SecretDao {
-    @Query("SELECT * FROM secrets ORDER BY name COLLATE NOCASE ASC")
+    @Query("SELECT * FROM secrets WHERE deleted_at IS NULL ORDER BY pinned DESC, name COLLATE NOCASE ASC")
     fun observeAll(): Flow<List<Secret>>
+
+    @Query("SELECT * FROM secrets WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC")
+    fun observeTrash(): Flow<List<Secret>>
+
+    @Query("DELETE FROM secrets WHERE deleted_at IS NOT NULL AND deleted_at < :before")
+    suspend fun purgeTrash(before: Long)
 
     @Query("SELECT * FROM secrets ORDER BY id")
     suspend fun getAll(): List<Secret>
