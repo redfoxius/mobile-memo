@@ -5,6 +5,7 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Update
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -21,7 +22,7 @@ interface MemoDao {
     )
     fun search(query: String): Flow<List<Memo>>
 
-    @Query("SELECT * FROM memos")
+    @Query("SELECT * FROM memos ORDER BY id")
     suspend fun getAll(): List<Memo>
 
     @Insert
@@ -55,7 +56,7 @@ interface TodoDao {
     @Delete
     suspend fun delete(todo: Todo)
 
-    @Query("SELECT * FROM todos")
+    @Query("SELECT * FROM todos ORDER BY id")
     suspend fun getAll(): List<Todo>
 
     @Insert
@@ -70,7 +71,7 @@ interface SecretDao {
     @Query("SELECT * FROM secrets ORDER BY name COLLATE NOCASE ASC")
     fun observeAll(): Flow<List<Secret>>
 
-    @Query("SELECT * FROM secrets")
+    @Query("SELECT * FROM secrets ORDER BY id")
     suspend fun getAll(): List<Secret>
 
     @Insert
@@ -84,4 +85,19 @@ interface SecretDao {
 
     @Delete
     suspend fun delete(secret: Secret)
+}
+
+@Dao
+interface SettingDao {
+    @Query("SELECT * FROM settings")
+    fun observeAll(): Flow<List<Setting>>
+
+    @Query("SELECT * FROM settings")
+    suspend fun getAll(): List<Setting>
+
+    @Upsert
+    suspend fun put(setting: Setting)
+
+    @Query("DELETE FROM settings WHERE `key` = :key")
+    suspend fun delete(key: String)
 }

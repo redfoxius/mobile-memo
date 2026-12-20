@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.room)
 }
 
 android {
@@ -58,8 +59,10 @@ android {
     }
 }
 
-ksp {
-    arg("room.schemaLocation", "$projectDir/schemas")
+// The Room plugin keeps per-variant schema output separate (a plain KSP argument lets
+// parallel debug/release tasks clobber the same file) and copies it to schemas/.
+room {
+    schemaDirectory("$projectDir/schemas")
 }
 
 dependencies {
@@ -82,4 +85,12 @@ dependencies {
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.sqlite.ktx)
     implementation(libs.sqlcipher.android)
+    implementation(libs.androidx.documentfile)
+    implementation(libs.kotpass)
+    // kotpass exposes okio types (e.g. in Meta) but only declares it as a runtime dependency.
+    implementation(libs.okio)
+
+    testImplementation(libs.junit)
+    // Android's org.json is a stub in local unit tests.
+    testImplementation(libs.org.json)
 }

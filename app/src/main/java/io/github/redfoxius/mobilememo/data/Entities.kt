@@ -32,3 +32,10 @@ data class Secret(
     @ColumnInfo(name = "created_at") val createdAt: Long,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
 )
+
+/** Simple key-value settings, stored inside the encrypted database. */
+@Entity(tableName = "settings")
+data class Setting(
+    @PrimaryKey val key: String,
+    val value: String,
+)
