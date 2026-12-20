@@ -22,6 +22,9 @@ data class BackupData(
 class BackupKey(val salt: ByteArray, val iterations: Int, val key: ByteArray)
 
 class WrongBackupPasswordException : Exception()
+
+/** The file was encrypted with another salt, i.e. its password was changed on another device. */
+class KeyMismatchException : Exception()
 class InvalidBackupFileException(message: String) : Exception(message)
 
 /**
@@ -73,6 +76,42 @@ object BackupCodec {
     }
 
     fun decode(bytes: ByteArray, password: CharArray): BackupData {
+        val plain = decrypt(bytes, deriveKeyFor(bytes, password))
+        return try {
+            fromJson(JSONObject(String(plain, Charsets.UTF_8)))
+        } catch (e: org.json.JSONException) {
+            throw InvalidBackupFileException("Corrupted content")
+        }
+    }
+
+    /** Derives the key for an existing file from [password] and the salt in the file's header. */
+    fun deriveKeyFor(bytes: ByteArray, password: CharArray): BackupKey {
+        val header = header(bytes)
+        return BackupKey(header.salt, header.iterations, deriveKey(password, header.salt, header.iterations).encoded)
+    }
+
+    /**
+     * Decrypts with a key derived earlier. Throws [KeyMismatchException] if the file was
+     * written with a different salt (a new password), [WrongBackupPasswordException] if
+     * the key does not open it.
+     */
+    fun decrypt(bytes: ByteArray, key: BackupKey): ByteArray {
+        val header = header(bytes)
+        if (header.iterations != key.iterations || !header.salt.contentEquals(key.salt)) throw KeyMismatchException()
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
+            init(Cipher.DECRYPT_MODE, SecretKeySpec(key.key, "AES"), GCMParameterSpec(GCM_TAG_BITS, header.iv))
+            updateAAD(bytes, 0, HEADER_BYTES)
+        }
+        return try {
+            cipher.doFinal(bytes, HEADER_BYTES, bytes.size - HEADER_BYTES)
+        } catch (e: AEADBadTagException) {
+            throw WrongBackupPasswordException()
+        }
+    }
+
+    private class Header(val iterations: Int, val salt: ByteArray, val iv: ByteArray)
+
+    private fun header(bytes: ByteArray): Header {
         if (bytes.size <= HEADER_BYTES || !bytes.copyOfRange(0, MAGIC.size).contentEquals(MAGIC)) {
             throw InvalidBackupFileException("Not a Mobile Memo backup")
         }
@@ -83,20 +122,7 @@ object BackupCodec {
         if (iterations !in 100_000..10_000_000) throw InvalidBackupFileException("Bad header")
         val salt = ByteArray(SALT_BYTES).also { buffer.get(it) }
         val iv = ByteArray(IV_BYTES).also { buffer.get(it) }
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
-            init(Cipher.DECRYPT_MODE, deriveKey(password, salt, iterations), GCMParameterSpec(GCM_TAG_BITS, iv))
-            updateAAD(bytes, 0, HEADER_BYTES)
-        }
-        val plain = try {
-            cipher.doFinal(bytes, HEADER_BYTES, bytes.size - HEADER_BYTES)
-        } catch (e: AEADBadTagException) {
-            throw WrongBackupPasswordException()
-        }
-        return try {
-            fromJson(JSONObject(String(plain, Charsets.UTF_8)))
-        } catch (e: org.json.JSONException) {
-            throw InvalidBackupFileException("Corrupted content")
-        }
+        return Header(iterations, salt, iv)
     }
 
     private fun deriveKey(password: CharArray, salt: ByteArray, iterations: Int): SecretKeySpec {

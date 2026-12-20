@@ -5,6 +5,14 @@ import org.junit.Test
 
 class BackupCodecTest {
 
+    // Backups don't carry sync ids: imported items get new ones.
+    private fun BackupData.withoutUids() = BackupData(
+        memos.map { it.copy(uid = "") }, todos.map { it.copy(uid = "") }, secrets.map { it.copy(uid = "") },
+    )
+
+    private fun assertSameData(expected: BackupData, actual: BackupData) =
+        assertEquals(expected.withoutUids(), actual.withoutUids())
+
     private val data = BackupData(
         memos = listOf(
             Memo(title = "T", body = "B", createdAt = 1, updatedAt = 2),
@@ -17,7 +25,7 @@ class BackupCodecTest {
     @Test
     fun passwordRoundTrip() {
         val bytes = BackupCodec.encode(data, "backup-pass".toCharArray())
-        assertEquals(data, BackupCodec.decode(bytes, "backup-pass".toCharArray()))
+        assertSameData(data, BackupCodec.decode(bytes, "backup-pass".toCharArray()))
     }
 
     /** Automatic backups use a stored key; the file must still open with the password. */
@@ -25,7 +33,7 @@ class BackupCodecTest {
     fun derivedKeyFileOpensWithPassword() {
         val key = BackupCodec.deriveKey("backup-pass".toCharArray())
         val bytes = BackupCodec.encrypt(BackupCodec.serialize(data), key)
-        assertEquals(data, BackupCodec.decode(bytes, "backup-pass".toCharArray()))
+        assertSameData(data, BackupCodec.decode(bytes, "backup-pass".toCharArray()))
     }
 
     @Test(expected = WrongBackupPasswordException::class)
@@ -39,7 +47,7 @@ class BackupCodecTest {
     fun readsBackupWithoutTags() {
         val legacy = BackupData(listOf(Memo(title = "T", body = "B", createdAt = 1, updatedAt = 2)), emptyList(), emptyList())
         val bytes = BackupCodec.encode(legacy, "pw-12345".toCharArray())
-        assertEquals(legacy, BackupCodec.decode(bytes, "pw-12345".toCharArray()))
+        assertSameData(legacy, BackupCodec.decode(bytes, "pw-12345".toCharArray()))
     }
 
     @Test
@@ -47,6 +55,22 @@ class BackupCodecTest {
         assertEquals(listOf("Work", "home"), Tags.normalize(listOf(" #Work ", "work", "", "home")))
         assertEquals(listOf("a", "b"), Converters().textToTags(Converters().tagsToText(listOf("a", "b"))))
         assertEquals(emptyList<String>(), Converters().textToTags(""))
+    }
+
+    @Test
+    fun keyFromFileHeaderOpensIt() {
+        val bytes = BackupCodec.encode(data, "backup-pass".toCharArray())
+        val key = BackupCodec.deriveKeyFor(bytes, "backup-pass".toCharArray())
+        assertEquals(
+            BackupCodec.serialize(data.withoutUids()).toString(Charsets.UTF_8).length,
+            BackupCodec.decrypt(bytes, key).toString(Charsets.UTF_8).length,
+        )
+    }
+
+    @Test(expected = KeyMismatchException::class)
+    fun otherSaltIsAMismatch() {
+        val bytes = BackupCodec.encode(data, "backup-pass".toCharArray())
+        BackupCodec.decrypt(bytes, BackupCodec.deriveKey("backup-pass".toCharArray()))
     }
 
     @Test

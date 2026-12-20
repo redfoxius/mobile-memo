@@ -10,8 +10,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
 @Database(
-    entities = [Memo::class, Todo::class, Secret::class, Setting::class],
-    version = 3,
+    entities = [Memo::class, Todo::class, Secret::class, Setting::class, Tombstone::class],
+    version = 4,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -20,6 +20,7 @@ abstract class MemoDatabase : RoomDatabase() {
     abstract fun todoDao(): TodoDao
     abstract fun secretDao(): SecretDao
     abstract fun settingDao(): SettingDao
+    abstract fun tombstoneDao(): TombstoneDao
 
     companion object {
         const val NAME = "mobile-memo.db"
@@ -44,12 +45,51 @@ abstract class MemoDatabase : RoomDatabase() {
             }
         }
 
+        private val SYNCED_TABLES = listOf("memos", "todos", "secrets")
+
+        /**
+         * Every delete leaves a tombstone with the time in milliseconds, so sync can tell
+         * a deletion from an item the other device simply hasn't seen yet.
+         */
+        private fun createTombstoneTriggers(db: SupportSQLiteDatabase) {
+            for (table in SYNCED_TABLES) {
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS `tombstone_$table` AFTER DELETE ON `$table` BEGIN " +
+                        "INSERT OR REPLACE INTO `tombstones` (`uid`, `deleted_at`) VALUES " +
+                        "(OLD.`uid`, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)); END"
+                )
+            }
+        }
+
+        /** Stable ids, todo update times and tombstones, for file sync. */
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                for (table in SYNCED_TABLES) {
+                    db.execSQL("ALTER TABLE `$table` ADD COLUMN `uid` TEXT NOT NULL DEFAULT ''")
+                    db.execSQL("UPDATE `$table` SET `uid` = lower(hex(randomblob(16)))")
+                    db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_${table}_uid` ON `$table` (`uid`)")
+                }
+                db.execSQL("ALTER TABLE `todos` ADD COLUMN `updated_at` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE `todos` SET `updated_at` = `created_at`")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `tombstones` " +
+                        "(`uid` TEXT NOT NULL, `deleted_at` INTEGER NOT NULL, PRIMARY KEY(`uid`))"
+                )
+                createTombstoneTriggers(db)
+            }
+        }
+
+        private val CALLBACK = object : RoomDatabase.Callback() {
+            override fun onCreate(db: SupportSQLiteDatabase) = createTombstoneTriggers(db)
+        }
+
         /** Opens the SQLCipher-encrypted database with the given raw passphrase. */
         fun open(context: Context, passphrase: ByteArray): MemoDatabase {
             System.loadLibrary("sqlcipher")
             return Room.databaseBuilder(context, MemoDatabase::class.java, NAME)
                 .openHelperFactory(SupportOpenHelperFactory(passphrase.copyOf()))
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addCallback(CALLBACK)
                 .build()
         }
     }

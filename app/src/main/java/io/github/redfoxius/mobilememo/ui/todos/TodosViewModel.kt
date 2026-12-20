@@ -24,15 +24,16 @@ class TodosViewModel(private val dao: TodoDao) : ViewModel() {
     }
 
     fun toggle(todo: Todo) {
-        viewModelScope.launch { dao.update(todo.copy(done = !todo.done)) }
+        viewModelScope.launch { dao.update(todo.copy(done = !todo.done, updatedAt = System.currentTimeMillis())) }
     }
 
     fun delete(todo: Todo) {
         viewModelScope.launch { dao.delete(todo) }
     }
 
+    /** Undo for [delete]. A newer update time makes sync prefer it over the deletion. */
     fun restore(todo: Todo) {
-        viewModelScope.launch { dao.insert(todo) }
+        viewModelScope.launch { dao.insert(todo.copy(updatedAt = System.currentTimeMillis())) }
     }
 
     fun clearDone() {

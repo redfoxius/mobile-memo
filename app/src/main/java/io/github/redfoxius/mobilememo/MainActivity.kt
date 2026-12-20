@@ -38,10 +38,12 @@ class MainActivity : FragmentActivity() {
                 val state by vault.state.collectAsStateWithLifecycle()
                 val database = vault.database
                 val autoBackup = vault.autoBackup
-                if (state == Vault.State.Unlocked && database != null && autoBackup != null) {
+                val fileSync = vault.fileSync
+                if (state == Vault.State.Unlocked && database != null && autoBackup != null && fileSync != null) {
                     MainScreen(
                         database = database,
                         autoBackup = autoBackup,
+                        fileSync = fileSync,
                         onLock = vault::lock,
                         onExternalActivity = vault::expectExternalActivity,
                     )
@@ -66,14 +68,19 @@ class MainActivity : FragmentActivity() {
         super.onStop()
         if (!isChangingConfigurations) {
             // Leaving the app is a good moment for a due backup: edits are done.
-            if (vault.state.value == Vault.State.Unlocked) runDueBackup()
+            if (vault.state.value == Vault.State.Unlocked) runBackgroundWork()
             vault.onAppBackground(SystemClock.elapsedRealtime())
         }
     }
 
-    private fun runDueBackup() {
-        val backup = vault.autoBackup ?: return
-        (application as MemoApp).appScope.launch { backup.runIfDue() }
+    /** Sync first, so a backup made right after includes what came from other devices. */
+    private fun runBackgroundWork() {
+        val sync = vault.fileSync
+        val backup = vault.autoBackup
+        (application as MemoApp).appScope.launch {
+            sync?.syncIfEnabled()
+            backup?.runIfDue()
+        }
     }
 
     private fun authenticate() {
@@ -93,7 +100,7 @@ class MainActivity : FragmentActivity() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                 lifecycleScope.launch {
                     vault.onAuthenticated()
-                    runDueBackup()
+                    runBackgroundWork()
                 }
             }
 

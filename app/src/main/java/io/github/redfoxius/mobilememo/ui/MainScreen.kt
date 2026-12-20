@@ -38,8 +38,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.redfoxius.mobilememo.R
 import io.github.redfoxius.mobilememo.backup.AutoBackup
 import io.github.redfoxius.mobilememo.data.MemoDatabase
+import io.github.redfoxius.mobilememo.sync.FileSync
 import io.github.redfoxius.mobilememo.ui.settings.AutoBackupViewModel
 import io.github.redfoxius.mobilememo.ui.settings.SettingsScreen
+import io.github.redfoxius.mobilememo.ui.settings.SyncViewModel
 import io.github.redfoxius.mobilememo.ui.settings.TransferViewModel
 import io.github.redfoxius.mobilememo.ui.memos.MemoEditor
 import io.github.redfoxius.mobilememo.ui.memos.MemosList
@@ -76,6 +78,7 @@ class ShellViewModel : ViewModel() {
 fun MainScreen(
     database: MemoDatabase,
     autoBackup: AutoBackup,
+    fileSync: FileSync,
     onLock: () -> Unit,
     onExternalActivity: () -> Unit,
 ) {
@@ -116,7 +119,9 @@ fun MainScreen(
     if (showSettings) {
         val autoBackupVm: AutoBackupViewModel = viewModel(factory = AutoBackupViewModel.factory(autoBackup))
         val transfer: TransferViewModel = viewModel(factory = TransferViewModel.factory(database.secretDao()))
+        val syncVm: SyncViewModel = viewModel(factory = SyncViewModel.factory(fileSync))
         SettingsScreen(
+            sync = syncVm,
             autoBackup = autoBackupVm,
             backup = backup,
             transfer = transfer,

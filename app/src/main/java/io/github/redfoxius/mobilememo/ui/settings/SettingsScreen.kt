@@ -53,6 +53,8 @@ import io.github.redfoxius.mobilememo.R
 import io.github.redfoxius.mobilememo.backup.AutoBackupError
 import io.github.redfoxius.mobilememo.backup.AutoBackupResult
 import io.github.redfoxius.mobilememo.backup.BackupInterval
+import io.github.redfoxius.mobilememo.sync.SyncError
+import io.github.redfoxius.mobilememo.sync.SyncResult
 import io.github.redfoxius.mobilememo.transfer.ExportFormat
 import io.github.redfoxius.mobilememo.transfer.TransferProblem
 import io.github.redfoxius.mobilememo.ui.backup.BackupEvent
@@ -66,6 +68,7 @@ import java.time.LocalDate
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
+    sync: SyncViewModel,
     autoBackup: AutoBackupViewModel,
     backup: BackupViewModel,
     transfer: TransferViewModel,
@@ -84,9 +87,15 @@ fun SettingsScreen(
     val backupPrompt by backup.prompt.collectAsStateWithLifecycle()
     val transferWorking by transfer.working.collectAsStateWithLifecycle()
     val transferPrompt by transfer.prompt.collectAsStateWithLifecycle()
-    val working = autoWorking || backupWorking || transferWorking
+    val syncConfig by sync.config.collectAsStateWithLifecycle()
+    val syncWorking by sync.working.collectAsStateWithLifecycle()
+    val askSyncPassword by sync.passwordPrompt.collectAsStateWithLifecycle()
+    val working = autoWorking || backupWorking || transferWorking || syncWorking
 
     // ---- pickers ----
+    val syncFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) sync.setFolder(uri)
+    }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) autoBackup.setFolder(uri)
     }
@@ -112,6 +121,20 @@ fun SettingsScreen(
     }
 
     // ---- results ----
+    LaunchedEffect(sync) {
+        sync.events.collect { event ->
+            val message = when (event) {
+                is SyncEvent.PasswordRejected -> context.getString(event.error.messageRes())
+                is SyncEvent.Result -> when (val r = event.result) {
+                    is SyncResult.Done -> context.getString(R.string.sync_done, r.changedHere)
+                    is SyncResult.Failed -> context.getString(r.error.messageRes())
+                    SyncResult.NotConfigured -> context.getString(R.string.sync_not_configured)
+                    SyncResult.TooSoon -> null
+                }
+            }
+            if (message != null) snackbar.showSnackbar(message)
+        }
+    }
     LaunchedEffect(autoBackup) {
         autoBackup.results.collect { result ->
             val message = when (result) {
@@ -154,6 +177,17 @@ fun SettingsScreen(
     }
 
     // ---- dialogs ----
+    if (askSyncPassword) {
+        PasswordDialog(
+            title = stringResource(R.string.sync_password),
+            hint = stringResource(R.string.sync_password_hint),
+            confirmLabel = stringResource(R.string.settings_password_confirm),
+            // On a second device the password must match the existing file, so don't ask twice.
+            newPassword = false,
+            onSubmit = sync::setPassword,
+            onDismiss = sync::dismissPassword,
+        )
+    }
     if (askAutoPassword) {
         PasswordDialog(
             title = stringResource(R.string.settings_password),
@@ -230,6 +264,61 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState()),
         ) {
             if (working) LinearProgressIndicator(Modifier.fillMaxWidth())
+
+            // ---- sync ----
+            SectionTitle(stringResource(R.string.sync_section))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = syncConfig.ready || syncConfig.enabled) { sync.setEnabled(!syncConfig.enabled) }
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(R.string.sync_enable), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                Switch(
+                    checked = syncConfig.enabled,
+                    onCheckedChange = sync::setEnabled,
+                    enabled = syncConfig.ready || syncConfig.enabled,
+                )
+            }
+            Text(
+                stringResource(R.string.sync_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+            val syncFolderName = remember(syncConfig.folderUri) {
+                syncConfig.folderUri?.let { DocumentFile.fromTreeUri(context, it)?.name }
+            }
+            SettingRow(
+                icon = Icons.Outlined.Folder,
+                title = stringResource(R.string.settings_folder),
+                value = syncFolderName ?: stringResource(R.string.settings_folder_none),
+                onClick = { launchExternal(syncFolderPicker, syncConfig.folderUri) },
+            )
+            SettingRow(
+                icon = Icons.Outlined.Password,
+                title = stringResource(R.string.sync_password),
+                value = stringResource(if (syncConfig.hasKey) R.string.settings_password_set else R.string.settings_password_not_set),
+                enabled = syncConfig.folderUri != null,
+                onClick = sync::askPassword,
+            )
+            val syncStatus = syncConfig.lastError?.let { stringResource(it.messageRes()) }
+                ?: syncConfig.lastSyncAt?.let { stringResource(R.string.sync_last, relativeTime(it)) }
+                ?: stringResource(R.string.sync_never)
+            Text(
+                syncStatus,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (syncConfig.lastError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            OutlinedButton(
+                onClick = sync::syncNow,
+                enabled = syncConfig.ready && !working,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            ) { Text(stringResource(R.string.sync_now)) }
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
 
             // ---- automatic backups ----
             SectionTitle(stringResource(R.string.settings_auto_section))
@@ -379,6 +468,14 @@ private fun SettingRow(
 private fun AutoBackupError.messageRes() = when (this) {
     AutoBackupError.FOLDER_UNAVAILABLE -> R.string.settings_error_folder
     AutoBackupError.WRITE_FAILED -> R.string.settings_error_write
+}
+
+private fun SyncError.messageRes() = when (this) {
+    SyncError.FOLDER_UNAVAILABLE -> R.string.settings_error_folder
+    SyncError.PASSWORD_CHANGED -> R.string.sync_error_password_changed
+    SyncError.WRONG_PASSWORD -> R.string.backup_wrong_password
+    SyncError.INVALID_FILE -> R.string.sync_error_invalid
+    SyncError.FAILED -> R.string.sync_error_failed
 }
 
 private fun TransferProblem.messageRes() = when (this) {
