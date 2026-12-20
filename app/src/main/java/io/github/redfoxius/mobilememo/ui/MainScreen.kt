@@ -100,8 +100,9 @@ fun MainScreen(
     val memos: MemosViewModel = viewModel(factory = MemosViewModel.factory(database.memoDao()))
     val todos: TodosViewModel = viewModel(factory = TodosViewModel.factory(database.todoDao()))
     val secrets: SecretsViewModel = viewModel(factory = SecretsViewModel.factory(database.secretDao()))
-    // Locking closes the database; open drafts are saved first.
-    remember(memos, secrets) {
+    // Locking closes the database; open drafts are saved first. Registered once per session
+    // (new view models come with every session).
+    LaunchedEffect(memos, secrets) {
         beforeSessionCloses {
             memos.saveDraftBeforeLock()
             secrets.saveDraftBeforeLock()
