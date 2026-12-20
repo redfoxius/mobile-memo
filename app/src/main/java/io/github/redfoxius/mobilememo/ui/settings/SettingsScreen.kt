@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Password
 import androidx.compose.material.icons.outlined.Upload
@@ -39,7 +40,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -75,6 +79,11 @@ fun SettingsScreen(
     onExternalActivity: () -> Unit,
     onClose: () -> Unit,
 ) {
+    var showAbout by rememberSaveable { mutableStateOf(false) }
+    if (showAbout) {
+        AboutScreen(onClose = { showAbout = false })
+        return
+    }
     BackHandler(onBack = onClose)
     val context = LocalContext.current
     val resolver = context.contentResolver
@@ -424,6 +433,9 @@ fun SettingsScreen(
             SettingRow(Icons.Outlined.Key, stringResource(R.string.transfer_export_bitwarden), null, enabled = !working) {
                 transfer.startExport(ExportFormat.BITWARDEN)
             }
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            SettingRow(Icons.Outlined.Info, stringResource(R.string.about_title), null) { showAbout = true }
             Spacer(Modifier.size(24.dp))
         }
     }

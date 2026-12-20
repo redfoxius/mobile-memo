@@ -160,4 +160,10 @@
     <string name="attach_delete">Видалити фото</string>
     <string name="attach_delete_confirm">Видалити це фото?</string>
     <string name="attach_failed">Не вдалося додати фото</string>
+    <string name="about_title">Про застосунок</string>
+    <string name="about_version">Версія %1$s (збірка %2$d)</string>
+    <string name="about_features_title">Що вміє ця версія</string>
+    <string name="about_source">Код на GitHub</string>
+    <string name="about_issues">Повідомити про проблему чи запропонувати ідею</string>
+    <string name="about_license">Ліцензія</string>
 </resources>
