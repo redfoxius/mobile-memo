@@ -158,13 +158,16 @@ The debug APK ends up in `app/build/outputs/apk/debug/`. You can also open the p
 
 1. In a pull request: bump `versionName` **and** `versionCode` in `app/build.gradle.kts` ([semantic versioning](https://semver.org); `versionCode = major × 10000 + minor × 100 + patch`, e.g. 0.7.1 → 701), add a section to [`CHANGELOG.md`](CHANGELOG.md), and update the feature list in `app/src/main/res/values/about.xml` and `values-uk/about.xml` if what the app can do has changed (shown under **Settings → About**).
    CI checks this on every pull request (`scripts/check_release_metadata.py`): `versionCode` must match `versionName`, `CHANGELOG.md` must have a section for that version, both feature lists must have the same items, and the version can't go down. You can run it locally the same way.
-2. Merge it, then tag the merge commit and push the tag:
+2. Merge it, then start the release in **one** of two ways:
+   - **From the command line**: tag the merge commit and push the tag:
 
-   ```bash
-   git tag -a v0.7.1 -m "Mobile Memo 0.7.1" && git push origin v0.7.1
-   ```
+     ```bash
+     git fetch origin main
+     git tag -a v0.7.1 -m "Mobile Memo 0.7.1" origin/main && git push origin v0.7.1
+     ```
 
-3. CI checks that the tag matches `versionName`, builds and verifies the APK and creates the release `v0.7.1` with `mobile-memo-0.7.1.apk`; the changelog section becomes the release notes.
+   - **In GitHub's web UI** (works from a phone): **Releases → Draft a new release**, type the new tag `v0.7.1`, target `main`, and **Publish**. Title and description can stay empty.
+3. CI checks that the tag matches `versionName`, builds and verifies the APK and attaches `mobile-memo-0.7.1.apk` (and its SHA-256) to release `v0.7.1`. An empty title becomes "Mobile Memo 0.7.1" and empty notes are filled from the changelog section; whatever you typed in the web UI is kept. If the tag doesn't match `versionName`, the build fails and nothing is attached: delete that release and tag, fix the version, and try again.
 
 ### F-Droid (later)
 

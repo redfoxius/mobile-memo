@@ -1,7 +1,8 @@
 name: Android build
 
 # APKs are built only from main (rolling "latest" test build) and from release tags
-# vX.Y.Z (a versioned release). Pull requests get a quick check: unit tests and lint.
+# vX.Y.Z (a versioned release). A release can be started either by pushing the tag or
+# by publishing a release with a new vX.Y.Z tag in GitHub's web UI (also from a phone). Pull requests get a quick check: unit tests and lint.
 # Changes to documentation alone run nothing.
 #
 # Release builds are reproducible (https://f-droid.org/docs/Reproducible_Builds/):
@@ -18,6 +19,9 @@ on:
     paths-ignore:
       - "**.md"
       - "LICENSE"
+  # A release made in the web UI: the APK is added to it.
+  release:
+    types: [published]
   workflow_dispatch:
 
 env:
@@ -243,15 +247,27 @@ jobs:
           name: mobile-memo-apk
           path: dist
 
-      - name: Create the release
+      - name: Create or complete the release
         run: |
           apk="dist/mobile-memo-$VERSION.apk"
           (cd dist && sha256sum "mobile-memo-$VERSION.apk" > "mobile-memo-$VERSION.apk.sha256")
           # This version's section of CHANGELOG.md becomes the release notes.
           awk -v v="$VERSION" '$0 ~ "^## "v"( |$)" {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
           test -s notes.md || echo "Mobile Memo $VERSION" > notes.md
-          gh release create "$GITHUB_REF_NAME" "$apk" "$apk.sha256" \
-            --verify-tag --title "Mobile Memo $VERSION" --notes-file notes.md
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            # Made in the web UI (or by an earlier run): add the APK, replacing an older
+            # upload, and fill in the title and notes only where they were left empty.
+            gh release upload "$GITHUB_REF_NAME" "$apk" "$apk.sha256" --clobber
+            title=$(gh release view "$GITHUB_REF_NAME" --json name --jq .name)
+            body=$(gh release view "$GITHUB_REF_NAME" --json body --jq .body)
+            args=()
+            if [ -z "$title" ] || [ "$title" = "$GITHUB_REF_NAME" ]; then args+=(--title "Mobile Memo $VERSION"); fi
+            if [ -z "$body" ]; then args+=(--notes-file notes.md); fi
+            if [ ${#args[@]} -gt 0 ]; then gh release edit "$GITHUB_REF_NAME" "${args[@]}"; fi
+          else
+            gh release create "$GITHUB_REF_NAME" "$apk" "$apk.sha256" \
+              --verify-tag --title "Mobile Memo $VERSION" --notes-file notes.md
+          fi
 
   # Keep only the newest workflow artifact in the repository.
   cleanup:
