@@ -93,7 +93,7 @@ Logins become secrets; Bitwarden secure notes become secrets with just a name an
 
 The latest APK is always at one link: **[mobile-memo.apk](https://github.com/redfoxius/mobile-memo/releases/download/latest/mobile-memo.apk)** (release [`latest`](https://github.com/redfoxius/mobile-memo/releases/tag/latest)). Open it on the phone and allow installing from the browser.
 
-GitHub Actions rebuilds it on every push to `main` and replaces the previous release, so there is always exactly one build. Builds from pull requests are available as the `mobile-memo-apk` artifact on the workflow run page. Older artifacts are deleted automatically and only the newest one is kept.
+GitHub Actions builds it only on pushes to `main` (changes to documentation alone don't trigger a build) and replaces the previous release, so there is always exactly one build. Pull requests only run unit tests and lint, without building an APK. The newest build is also kept as the `mobile-memo-apk` artifact; older artifacts are deleted automatically.
 
 ### Signing key (one-time setup)
 
