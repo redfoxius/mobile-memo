@@ -19,8 +19,8 @@ android {
         targetSdk = 36
         // Set by hand for each release (see "Releasing" in the README), so the same commit
         // always builds the same APK. versionCode = major * 10000 + minor * 100 + patch.
-        versionCode = 702
-        versionName = "0.7.2"
+        versionCode = 703
+        versionName = "0.7.3"
     }
 
     buildTypes {

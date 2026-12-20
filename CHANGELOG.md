@@ -2,6 +2,10 @@
 
 The version shown in **Settings → About**. Every build also has a build number (the CI run).
 
+## 0.7.3 — 2026-12-20
+
+- Diagnostics now record why the previous run of the app ended (crash, freeze, low memory) and where a crash happened in the code, to find a crash after locking from an open note
+
 ## 0.7.2 — 2026-12-20
 
 - Fixed: after the app locked, unlocking could fail (the fingerprint was accepted but the app stayed locked) and the fingerprint prompt then stopped appearing
