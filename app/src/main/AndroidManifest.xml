@@ -37,6 +37,16 @@
                 <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
+        <!-- Remembers the in-app language choice on Android 8–12. -->
+        <service
+            android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
+            android:enabled="false"
+            android:exported="false">
+            <meta-data
+                android:name="autoStoreLocales"
+                android:value="true" />
+        </service>
+
         <!-- Lets the camera app write a photo into the app's cache; it is encrypted right after. -->
         <provider
             android:name="androidx.core.content.FileProvider"

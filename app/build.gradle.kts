@@ -48,6 +48,11 @@ android {
         compose = true
     }
 
+    androidResources {
+        // Lists the app's languages for Android 13+ "App languages" settings.
+        generateLocaleConfig = true
+    }
+
     packaging {
         jniLibs {
             // Don't strip SQLCipher's .so files: stripping is a known source of
@@ -75,6 +80,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.fragment.ktx)
+    // Per-app language on Android 8–12 (Android 13+ has it built in).
+    implementation(libs.androidx.appcompat)
     implementation(libs.androidx.biometric)
 
     implementation(platform(libs.androidx.compose.bom))

@@ -166,4 +166,6 @@
     <string name="about_source">Source code on GitHub</string>
     <string name="about_issues">Report a problem or suggest an idea</string>
     <string name="about_license">License</string>
+    <string name="language_title">Language</string>
+    <string name="language_system">System default</string>
 </resources>
