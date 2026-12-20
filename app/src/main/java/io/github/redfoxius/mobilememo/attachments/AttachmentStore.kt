@@ -130,6 +130,13 @@ class AttachmentStore(private val context: Context, private val db: MemoDatabase
         dir.listFiles()?.filter { it.name !in known }?.forEach { it.delete() }
     }
 
+    /** Called when the app locks: overwrites the key and drops decoded photos from memory. */
+    fun clearMemory() {
+        cachedKey?.fill(0)
+        cachedKey = null
+        thumbnails.evictAll()
+    }
+
     private fun file(a: Attachment) = File(dir, "${a.uid}.bin")
 
     private suspend fun key(): ByteArray {

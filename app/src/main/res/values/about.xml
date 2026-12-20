@@ -10,7 +10,7 @@
         <item>Secrets: logins and passwords with a generator and safe copying</item>
         <item>Tags, pinning and a 30-day trash for notes and secrets</item>
         <item>Photo attachments, such as document scans, stored encrypted</item>
-        <item>Unlock with fingerprint, face or screen lock; everything is encrypted on the device</item>
+        <item>Unlock with fingerprint, face or screen lock; everything is encrypted on the device and closed again when you leave the app</item>
         <item>Encrypted backups: manual, and automatic to a folder you choose</item>
         <item>Sync between devices through a folder kept in sync by Syncthing or Nextcloud</item>
         <item>Import and export of secrets with KeePass and Bitwarden</item>

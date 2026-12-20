@@ -71,7 +71,7 @@ enum class Tab(val label: Int, val icon: ImageVector) {
 class ShellViewModel : ViewModel() {
     val tab = MutableStateFlow(Tab.MEMOS)
 
-    /** Set once the shared text has been turned into a draft, so rotation doesn't do it again. */
+    /** Set once this session opened a draft from shared content, so closing it goes back to that app. */
     var shareHandled = false
     val showSettings = MutableStateFlow(false)
     val showTrash = MutableStateFlow(false)
@@ -91,12 +91,23 @@ fun MainScreen(
     onLock: () -> Unit,
     onExternalActivity: () -> Unit,
     shared: SharedText? = null,
+    onShareConsumed: () -> Unit = {},
     onSharedNoteDone: () -> Unit = {},
+    /** Registers work to run before the session's database closes (saving open drafts). */
+    beforeSessionCloses: (suspend () -> Unit) -> Unit = {},
 ) {
     val shell: ShellViewModel = viewModel()
     val memos: MemosViewModel = viewModel(factory = MemosViewModel.factory(database.memoDao()))
     val todos: TodosViewModel = viewModel(factory = TodosViewModel.factory(database.todoDao()))
     val secrets: SecretsViewModel = viewModel(factory = SecretsViewModel.factory(database.secretDao()))
+    // Locking closes the database; open drafts are saved first. Registered once per session
+    // (new view models come with every session).
+    LaunchedEffect(memos, secrets) {
+        beforeSessionCloses {
+            memos.saveDraftBeforeLock()
+            secrets.saveDraftBeforeLock()
+        }
+    }
     val backup: BackupViewModel = viewModel(factory = BackupViewModel.factory(database, attachmentStore))
 
     val attachments: AttachmentsViewModel = viewModel(factory = AttachmentsViewModel.factory(attachmentStore))
@@ -148,19 +159,19 @@ fun MainScreen(
 
     if (shared != null) {
         LaunchedEffect(shared) {
-            if (!shell.shareHandled) {
-                shell.shareHandled = true
-                shell.tab.value = Tab.MEMOS
-                memos.openShared(shared.title, shared.text)
-                // Shared photos go straight into the new note; it is saved with the first one.
-                memos.draft.value?.let { attachments.add(it.uid, shared.images) }
-            }
-        }
-        // The shared note was saved (or discarded): back to the app it came from.
-        if (shell.shareHandled && memoDraft == null) {
-            LaunchedEffect(Unit) { onSharedNoteDone() }
+            shell.shareHandled = true
+            shell.tab.value = Tab.MEMOS
+            memos.openShared(shared.title, shared.text)
+            // Shared photos go straight into the new note; it is saved with the first one.
+            memos.draft.value?.let { attachments.add(it.uid, shared.images) }
+            onShareConsumed()
         }
     }
+    // The shared note was saved (or discarded): back to the app it came from.
+    if (shell.shareHandled && memoDraft == null) {
+        LaunchedEffect(Unit) { onSharedNoteDone() }
+    }
+
 
     val photoFailed = stringResource(R.string.attach_failed)
     LaunchedEffect(attachments) { attachments.errors.collect { snackbar.showSnackbar(photoFailed) } }

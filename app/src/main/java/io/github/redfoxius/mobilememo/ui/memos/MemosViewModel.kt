@@ -10,6 +10,7 @@ import io.github.redfoxius.mobilememo.data.MemoDao
 import io.github.redfoxius.mobilememo.data.Tags
 import io.github.redfoxius.mobilememo.data.newUid
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** What the editor is showing. [original] is null for a note that is not saved yet. */
 data class MemoDraft(
@@ -124,14 +126,24 @@ class MemosViewModel(private val dao: MemoDao) : ViewModel() {
     fun closeEditor() {
         val d = _draft.value ?: return
         _draft.value = null
+        // Not cancelled if the session ends (and this view model with it) mid-write.
+        viewModelScope.launch { withContext(NonCancellable) { persist(d) } }
+    }
+
+    /** The app is locking: save the open draft now (the editor goes away with the session). */
+    suspend fun saveDraftBeforeLock() {
+        val d = _draft.value ?: return
+        _draft.value = null
+        persist(d)
+    }
+
+    private suspend fun persist(d: MemoDraft) {
         val original = d.original
-        viewModelScope.launch {
-            val now = System.currentTimeMillis()
-            when {
-                original == null && !d.isEmpty -> dao.insert(d.toMemo(now))
-                original != null && d.isEmpty -> dao.delete(original)
-                original != null && d.differsFrom(original) -> dao.update(d.toMemo(now))
-            }
+        val now = System.currentTimeMillis()
+        when {
+            original == null && !d.isEmpty -> dao.insert(d.toMemo(now))
+            original != null && d.isEmpty -> dao.delete(original)
+            original != null && d.differsFrom(original) -> dao.update(d.toMemo(now))
         }
     }
 

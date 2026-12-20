@@ -171,9 +171,11 @@ jobs:
         with:
           cache-disabled: true
 
+      # Without a cache everything is downloaded again; retry once if a download fails.
+      # A real build error fails both times.
       - name: Rebuild the unsigned release APK
         working-directory: rebuild
-        run: ./gradlew assembleRelease
+        run: ./gradlew assembleRelease || { echo "Retrying once in 30 s"; sleep 30; ./gradlew assembleRelease; }
 
       - uses: actions/download-artifact@v4
         with:
