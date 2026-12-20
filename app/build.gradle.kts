@@ -7,12 +7,12 @@ plugins {
 
 android {
     namespace = "io.github.redfoxius.mobilememo"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "io.github.redfoxius.mobilememo"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         // CI passes the run number so every published build can update the previous one.
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionName = "0.1.$versionCode"
