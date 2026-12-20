@@ -16,7 +16,8 @@ A simple Android app for notes, to-dos and secrets (passwords, PINs, keys). Ever
 - Photo attachments (e.g. document scans) on notes and secrets, stored encrypted
 - Save text and photos from other apps with **Share → Save as note**
 - Offline sync between devices through a folder that Syncthing or Nextcloud already syncs
-- Material 3 with dynamic colors (Android 12+) and dark theme; English and Ukrainian UI
+- Material 3 with dynamic colors (Android 12+) and dark theme
+- English and Ukrainian UI: follows the system language or can be switched in **Settings → Language** (on Android 13+ also in the system's app language settings)
 
 ## Security
 

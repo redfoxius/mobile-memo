@@ -13,7 +13,7 @@ import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.biometric.BiometricPrompt
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
-import androidx.fragment.app.FragmentActivity
+import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import io.github.redfoxius.mobilememo.security.Vault
@@ -22,8 +22,9 @@ import io.github.redfoxius.mobilememo.ui.MainScreen
 import io.github.redfoxius.mobilememo.ui.theme.MobileMemoTheme
 import kotlinx.coroutines.launch
 
-// BiometricPrompt needs a FragmentActivity.
-class MainActivity : FragmentActivity() {
+// BiometricPrompt needs a FragmentActivity; AppCompatActivity is one, and it also
+// applies the in-app language on Android 8–12.
+class MainActivity : AppCompatActivity() {
 
     private val vault: Vault get() = (application as MemoApp).vault
 

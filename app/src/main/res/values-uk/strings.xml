@@ -166,4 +166,6 @@
     <string name="about_source">Код на GitHub</string>
     <string name="about_issues">Повідомити про проблему чи запропонувати ідею</string>
     <string name="about_license">Ліцензія</string>
+    <string name="language_title">Мова</string>
+    <string name="language_system">Як у системі</string>
 </resources>

@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Password
 import androidx.compose.material.icons.outlined.Upload
@@ -80,6 +81,17 @@ fun SettingsScreen(
     onClose: () -> Unit,
 ) {
     var showAbout by rememberSaveable { mutableStateOf(false) }
+    var showLanguage by rememberSaveable { mutableStateOf(false) }
+    if (showLanguage) {
+        LanguageDialog(
+            current = AppLanguage.current(),
+            onPick = { language ->
+                showLanguage = false
+                AppLanguage.set(language)
+            },
+            onDismiss = { showLanguage = false },
+        )
+    }
     if (showAbout) {
         AboutScreen(onClose = { showAbout = false })
         return
@@ -435,6 +447,10 @@ fun SettingsScreen(
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            val language = remember { AppLanguage.current() }
+            SettingRow(Icons.Outlined.Language, stringResource(R.string.language_title), language.label()) {
+                showLanguage = true
+            }
             SettingRow(Icons.Outlined.Info, stringResource(R.string.about_title), null) { showAbout = true }
             Spacer(Modifier.size(24.dp))
         }

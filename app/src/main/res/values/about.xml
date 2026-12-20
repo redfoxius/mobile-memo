@@ -15,5 +15,6 @@
         <item>Sync between devices through a folder kept in sync by Syncthing or Nextcloud</item>
         <item>Import and export of secrets with KeePass and Bitwarden</item>
         <item>Save text and photos from other apps through Share</item>
+        <item>English and Ukrainian, switchable in Settings</item>
     </string-array>
 </resources>
