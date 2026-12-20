@@ -20,6 +20,7 @@ import androidx.core.content.ContextCompat
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import io.github.redfoxius.mobilememo.security.Diagnostics
 import io.github.redfoxius.mobilememo.security.Vault
@@ -114,8 +115,26 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        // A fingerprint dialog left open while the app is in the background can get stuck
+        // in the system and block every later prompt, so close it; it is shown again on return.
+        if (promptShowing && !isChangingConfigurations) {
+            Diagnostics.log(this, "app left while the prompt was open; cancelling it")
+            prompt.cancelAuthentication()
+            promptShowing = false
+        }
         // Leaving the app locks it and closes the database (rotation doesn't).
         vault.onActivityStopped(isChangingConfigurations)
+    }
+
+    /** A prompt asked for before the window was on screen, shown once it is. */
+    private var promptDeferred = false
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && promptDeferred) {
+            promptDeferred = false
+            authenticate()
+        }
     }
 
     override fun onDestroy() {
@@ -171,6 +190,13 @@ class MainActivity : AppCompatActivity() {
         }
         if (promptShowing) {
             Diagnostics.log(this, "prompt already showing")
+            return
+        }
+        // Only show the prompt once the app is really in front: shown during the return
+        // animation, or while the app is going away, it may never become visible.
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !hasWindowFocus()) {
+            Diagnostics.log(this, "prompt deferred, lifecycle=${lifecycle.currentState}")
+            promptDeferred = true
             return
         }
         val authenticators = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
