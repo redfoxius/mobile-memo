@@ -140,4 +140,17 @@
     <string name="format_heading">Заголовок</string>
     <string name="format_bold">Жирний</string>
     <string name="format_italic">Курсив</string>
+    <string name="sync_section">Синхронізація між пристроями</string>
+    <string name="sync_enable">Синхронізувати через папку</string>
+    <string name="sync_hint">Виберіть папку, яку Syncthing, Nextcloud чи подібний застосунок уже синхронізує між вашими пристроями, і задайте на кожному той самий пароль. Застосунок пише туди один зашифрований файл і сам в інтернет не ходить. Синхронізація відбувається, коли ви розблоковуєте застосунок або виходите з нього.</string>
+    <string name="sync_password">Пароль синхронізації</string>
+    <string name="sync_password_hint">Використовуйте той самий пароль на всіх пристроях. Якщо в папці вже є файл синхронізації з іншого пристрою, введіть його пароль.</string>
+    <string name="sync_last">Остання синхронізація: %1$s</string>
+    <string name="sync_never">Ще не синхронізовано</string>
+    <string name="sync_now">Синхронізувати зараз</string>
+    <string name="sync_done">Синхронізовано. Змін тут: %1$d</string>
+    <string name="sync_not_configured">Спершу виберіть папку й пароль</string>
+    <string name="sync_error_password_changed">Пароль синхронізації змінили на іншому пристрої. Введіть новий пароль.</string>
+    <string name="sync_error_invalid">Файл синхронізації пошкоджено або створено новішою версією застосунку.</string>
+    <string name="sync_error_failed">Не вдалося синхронізувати. Спробуйте ще раз.</string>
 </resources>

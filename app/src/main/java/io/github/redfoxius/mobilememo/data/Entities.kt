@@ -2,10 +2,12 @@ package io.github.redfoxius.mobilememo.data
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.TypeConverter
+import java.util.UUID
 
-@Entity(tableName = "memos")
+@Entity(tableName = "memos", indices = [Index(value = ["uid"], unique = true)])
 data class Memo(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val title: String,
@@ -16,17 +18,21 @@ data class Memo(
     @ColumnInfo(defaultValue = "''") val tags: List<String> = emptyList(),
     /** Set while the note is in the trash. */
     @ColumnInfo(name = "deleted_at") val deletedAt: Long? = null,
+    /** Stable id across devices, for sync. */
+    @ColumnInfo(defaultValue = "''") val uid: String = newUid(),
 )
 
-@Entity(tableName = "todos")
+@Entity(tableName = "todos", indices = [Index(value = ["uid"], unique = true)])
 data class Todo(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val text: String,
     val done: Boolean = false,
     @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "updated_at", defaultValue = "0") val updatedAt: Long = createdAt,
+    @ColumnInfo(defaultValue = "''") val uid: String = newUid(),
 )
 
-@Entity(tableName = "secrets")
+@Entity(tableName = "secrets", indices = [Index(value = ["uid"], unique = true)])
 data class Secret(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
@@ -40,7 +46,20 @@ data class Secret(
     @ColumnInfo(defaultValue = "''") val tags: List<String> = emptyList(),
     /** Set while the secret is in the trash. */
     @ColumnInfo(name = "deleted_at") val deletedAt: Long? = null,
+    @ColumnInfo(defaultValue = "''") val uid: String = newUid(),
 )
+
+/**
+ * Marks an item deleted for good, so sync can delete it on other devices too.
+ * Written by SQL triggers on every delete from memos, todos and secrets.
+ */
+@Entity(tableName = "tombstones")
+data class Tombstone(
+    @PrimaryKey val uid: String,
+    @ColumnInfo(name = "deleted_at") val deletedAt: Long,
+)
+
+fun newUid(): String = UUID.randomUUID().toString().replace("-", "")
 
 /** Simple key-value settings, stored inside the encrypted database. */
 @Entity(tableName = "settings")

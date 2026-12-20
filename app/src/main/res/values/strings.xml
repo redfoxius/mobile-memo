@@ -140,4 +140,17 @@
     <string name="format_heading">Heading</string>
     <string name="format_bold">Bold</string>
     <string name="format_italic">Italic</string>
+    <string name="sync_section">Sync between devices</string>
+    <string name="sync_enable">Sync through a folder</string>
+    <string name="sync_hint">Choose a folder that Syncthing, Nextcloud or a similar app already keeps in sync between your devices, and use the same password on each. The app writes one encrypted file there and never goes online itself. Sync runs when you unlock or leave the app.</string>
+    <string name="sync_password">Sync password</string>
+    <string name="sync_password_hint">Use the same password on every device. If the folder already has a sync file from another device, enter that password.</string>
+    <string name="sync_last">Last sync: %1$s</string>
+    <string name="sync_never">Not synced yet</string>
+    <string name="sync_now">Sync now</string>
+    <string name="sync_done">Synced. Changes here: %1$d</string>
+    <string name="sync_not_configured">Choose a folder and a password first</string>
+    <string name="sync_error_password_changed">The sync password was changed on another device. Enter the new password.</string>
+    <string name="sync_error_invalid">The sync file is damaged or was made by a newer version of the app.</string>
+    <string name="sync_error_failed">Sync failed. Try again.</string>
 </resources>

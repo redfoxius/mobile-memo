@@ -3,6 +3,7 @@ package io.github.redfoxius.mobilememo.data
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import androidx.room.Upsert
@@ -31,6 +32,12 @@ interface MemoDao {
 
     @Query("SELECT * FROM memos ORDER BY id")
     suspend fun getAll(): List<Memo>
+
+    @Query("SELECT * FROM memos WHERE uid = :uid")
+    suspend fun getByUid(uid: String): Memo?
+
+    @Query("DELETE FROM memos WHERE uid = :uid")
+    suspend fun deleteByUid(uid: String)
 
     @Insert
     suspend fun insertAll(memos: List<Memo>)
@@ -66,6 +73,12 @@ interface TodoDao {
     @Query("SELECT * FROM todos ORDER BY id")
     suspend fun getAll(): List<Todo>
 
+    @Query("SELECT * FROM todos WHERE uid = :uid")
+    suspend fun getByUid(uid: String): Todo?
+
+    @Query("DELETE FROM todos WHERE uid = :uid")
+    suspend fun deleteByUid(uid: String)
+
     @Insert
     suspend fun insertAll(todos: List<Todo>)
 
@@ -86,6 +99,12 @@ interface SecretDao {
 
     @Query("SELECT * FROM secrets ORDER BY id")
     suspend fun getAll(): List<Secret>
+
+    @Query("SELECT * FROM secrets WHERE uid = :uid")
+    suspend fun getByUid(uid: String): Secret?
+
+    @Query("DELETE FROM secrets WHERE uid = :uid")
+    suspend fun deleteByUid(uid: String)
 
     @Insert
     suspend fun insertAll(secrets: List<Secret>)
@@ -113,4 +132,16 @@ interface SettingDao {
 
     @Query("DELETE FROM settings WHERE `key` = :key")
     suspend fun delete(key: String)
+}
+
+@Dao
+interface TombstoneDao {
+    @Query("SELECT * FROM tombstones")
+    suspend fun getAll(): List<Tombstone>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putAll(tombstones: List<Tombstone>)
+
+    @Query("DELETE FROM tombstones")
+    suspend fun deleteAll()
 }

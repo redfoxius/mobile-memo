@@ -11,6 +11,9 @@ A simple Android app for notes, to-dos and secrets (passwords, PINs, keys). Ever
 - Auto-lock after 60 s in the background, plus a manual lock button
 - Encrypted backups: manual export/import and automatic backups to a folder you choose
 - Move secrets to and from KeePass (`.kdbx`) and Bitwarden (`.json`, `.csv`)
+- Tags, pinning and a trash for notes and secrets
+- Markdown in notes, with checkboxes you can tick in place
+- Offline sync between devices through a folder that Syncthing or Nextcloud already syncs
 - Material 3 with dynamic colors (Android 12+) and dark theme; English and Ukrainian UI
 
 ## Security
@@ -57,6 +60,16 @@ Choose a folder and a backup password, then turn on **Back up automatically** (d
 ### Backup file format
 
 `.mmbak`: `"MMEMO"`, a version byte, the PBKDF2 iteration count, a 16-byte salt and a 12-byte IV, followed by the AES-256-GCM-encrypted JSON. The key is derived with PBKDF2-HMAC-SHA256 (600,000 iterations), and the header is authenticated as GCM associated data. Manual **Import** adds the file's notes, to-dos and secrets to the existing ones; nothing is overwritten. The password cannot be recovered. Anyone who has a backup file can try to guess its password offline, so use a long one.
+
+## Sync between devices
+
+**⚙ Settings & backups → Sync between devices.** Choose a folder that another app already keeps in sync between your devices (Syncthing, the Nextcloud app, or similar) and set the same sync password on each device. Mobile Memo itself never connects to the internet.
+
+- The app keeps one encrypted file there, `mobile-memo.sync`, in the same container format as backups (PBKDF2 + AES-256-GCM). On a second device, the password must open the existing file; its salt is reused, so every device derives the same key.
+- Every note, task and secret has a stable id. When syncing, the newest change to each item wins; deleting an item leaves a tombstone so the deletion reaches other devices (tombstones are kept for 180 days). Trash, tags and pins sync like any other change.
+- The file is only rewritten when the merge changed something, so the sync tool doesn't see needless new versions. Conflict copies made by Syncthing (`*.sync-conflict-*`) or Nextcloud (`(conflicted copy …)`) are merged in and then removed.
+- Like automatic backups, sync runs when you unlock or leave the app (the data can only be read while unlocked), and with **Sync now**.
+- Device clocks should be roughly right: "newest" is decided by each device's time.
 
 ## Moving secrets to and from KeePass and Bitwarden
 
