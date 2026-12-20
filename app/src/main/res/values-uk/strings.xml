@@ -13,8 +13,7 @@
     <string name="memo_title">Заголовок</string>
     <string name="memo_body">Текст</string>
     <string name="memo_untitled">Без назви</string>
-    <string name="memo_delete_title">Видалити нотатку?</string>
-    <string name="memo_deleted">Нотатку видалено</string>
+    <string name="memo_deleted">Нотатку переміщено в кошик</string>
 
     <string name="todo_add_hint">Нова справа</string>
     <string name="todo_add">Додати</string>
@@ -42,8 +41,7 @@
     <string name="secret_show">Показати пароль</string>
     <string name="secret_hide">Сховати пароль</string>
     <string name="secret_generate">Згенерувати пароль</string>
-    <string name="secret_delete_title">Видалити секрет?</string>
-    <string name="secret_deleted">Секрет видалено</string>
+    <string name="secret_deleted">Секрет переміщено в кошик</string>
     <string name="action_copy">Копіювати</string>
     <string name="copied">Скопійовано</string>
 
@@ -119,4 +117,19 @@
     <string name="transfer_invalid">Формат файлу не розпізнано</string>
     <string name="transfer_bw_account">Цей експорт Bitwarden прив\'язаний до акаунта. У Bitwarden експортуйте ще раз як «Захищений паролем» або як .json чи .csv.</string>
     <string name="transfer_bw_argon">Цей експорт Bitwarden використовує Argon2, який поки не підтримується. Експортуйте як .json або .csv.</string>
+    <string name="pinned">Закріплено</string>
+    <string name="action_pin">Закріпити</string>
+    <string name="action_unpin">Відкріпити</string>
+    <string name="action_trash">У кошик</string>
+    <string name="tag_add">Додати тег</string>
+    <string name="tag_remove">Прибрати тег %1$s</string>
+    <string name="trash_title">Кошик</string>
+    <string name="trash_empty">Очистити</string>
+    <string name="trash_empty_confirm">Остаточно видалити все з кошика?</string>
+    <string name="trash_nothing">Кошик порожній. Видалені нотатки й секрети зберігаються тут %1$d днів.</string>
+    <string name="trash_hint">Через %1$d днів записи видаляються остаточно.</string>
+    <string name="trash_deleted_at">Видалено %1$s</string>
+    <string name="trash_restore">Відновити</string>
+    <string name="trash_delete_forever">Видалити назавжди</string>
+    <string name="trash_delete_forever_confirm">Видалити остаточно? Це не можна скасувати.</string>
 </resources>

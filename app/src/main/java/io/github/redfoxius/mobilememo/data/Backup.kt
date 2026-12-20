@@ -113,6 +113,7 @@ object BackupCodec {
         .put("memos", JSONArray(d.memos.map {
             JSONObject().put("title", it.title).put("body", it.body)
                 .put("createdAt", it.createdAt).put("updatedAt", it.updatedAt)
+                .put("pinned", it.pinned).put("tags", JSONArray(it.tags))
         }))
         .put("todos", JSONArray(d.todos.map {
             JSONObject().put("text", it.text).put("done", it.done).put("createdAt", it.createdAt)
@@ -121,6 +122,7 @@ object BackupCodec {
             JSONObject().put("name", it.name).put("username", it.username).put("password", it.password)
                 .put("url", it.url).put("notes", it.notes)
                 .put("createdAt", it.createdAt).put("updatedAt", it.updatedAt)
+                .put("pinned", it.pinned).put("tags", JSONArray(it.tags))
         }))
 
     private fun fromJson(o: JSONObject) = BackupData(
@@ -128,6 +130,7 @@ object BackupCodec {
             Memo(
                 title = it.getString("title"), body = it.getString("body"),
                 createdAt = it.getLong("createdAt"), updatedAt = it.getLong("updatedAt"),
+                pinned = it.optBoolean("pinned"), tags = it.tags(),
             )
         },
         todos = o.optJSONArray("todos").objects().map {
@@ -138,15 +141,25 @@ object BackupCodec {
                 name = it.getString("name"), username = it.getString("username"),
                 password = it.getString("password"), url = it.getString("url"), notes = it.getString("notes"),
                 createdAt = it.getLong("createdAt"), updatedAt = it.getLong("updatedAt"),
+                pinned = it.optBoolean("pinned"), tags = it.tags(),
             )
         },
     )
+
+    // Older backups have no tags; they read as none.
+    private fun JSONObject.tags(): List<String> =
+        optJSONArray("tags")?.let { a -> Tags.normalize(List(a.length()) { a.optString(it) }) } ?: emptyList()
 
     private fun JSONArray?.objects(): List<JSONObject> =
         if (this == null) emptyList() else List(length()) { getJSONObject(it) }
 }
 
-suspend fun MemoDatabase.readBackup() = BackupData(memoDao().getAll(), todoDao().getAll(), secretDao().getAll())
+/** Everything except items in the trash. */
+suspend fun MemoDatabase.readBackup() = BackupData(
+    memoDao().getAll().filter { it.deletedAt == null },
+    todoDao().getAll(),
+    secretDao().getAll().filter { it.deletedAt == null },
+)
 
 /** Adds the backup's rows alongside the existing ones (nothing is overwritten). */
 suspend fun MemoDatabase.importBackup(data: BackupData) = withTransaction {

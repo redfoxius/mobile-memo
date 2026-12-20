@@ -128,6 +128,37 @@ class TransferTest {
         assertEquals(listOf(ImportedSecret("New", "x", "y")), Transfer.withoutDuplicates(incoming, secrets))
     }
 
+    private val tagged = listOf(
+        Secret(name = "Work VPN", username = "me", password = "x", url = "", notes = "", createdAt = 1, updatedAt = 1,
+            pinned = true, tags = listOf("work", "network")),
+        Secret(name = "Home Wi-Fi", username = "", password = "y", url = "", notes = "", createdAt = 1, updatedAt = 1),
+    )
+
+    @Test
+    fun bitwarden_keepsFavoriteAndFirstTagAsFolder() {
+        val bytes = BitwardenFormat.write(tagged, "pw".toCharArray())
+        val read = Transfer.read(bytes, "pw".toCharArray()).secrets
+        assertEquals(listOf(true, false), read.map { it.pinned })
+        assertEquals(listOf(listOf("work"), emptyList<String>()), read.map { it.tags })
+    }
+
+    @Test
+    fun keepass_keepsTags() {
+        val bytes = KeePassFormat.write(tagged, "pw".toCharArray())
+        val read = Transfer.read(bytes, "pw".toCharArray()).secrets.associateBy { it.name }
+        assertEquals(listOf("work", "network"), read.getValue("Work VPN").tags)
+        assertEquals(emptyList<String>(), read.getValue("Home Wi-Fi").tags)
+    }
+
+    @Test
+    fun csv_bitwardenFolderAndFavorite() {
+        val csv = "folder,favorite,type,name,notes,fields,reprompt,login_uri,login_username,login_password,login_totp\n" +
+            "Work,1,login,VPN,,,0,,me,pw,\n"
+        val s = Transfer.read(csv.toByteArray(), null).secrets.single()
+        assertEquals(listOf("Work"), s.tags)
+        assertTrue(s.pinned)
+    }
+
     private fun hex(s: String) = s.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
     private fun ByteArray.toHex() = joinToString("") { "%02x".format(it) }
 }

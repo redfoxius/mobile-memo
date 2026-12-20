@@ -1,6 +1,7 @@
 package io.github.redfoxius.mobilememo.transfer
 
 import io.github.redfoxius.mobilememo.data.Secret
+import io.github.redfoxius.mobilememo.data.Tags
 
 /** A secret read from another password manager, before it is saved. */
 data class ImportedSecret(
@@ -9,10 +10,12 @@ data class ImportedSecret(
     val password: String = "",
     val url: String = "",
     val notes: String = "",
+    val tags: List<String> = emptyList(),
+    val pinned: Boolean = false,
 ) {
     fun toSecret(now: Long) = Secret(
         name = name, username = username, password = password, url = url, notes = notes,
-        createdAt = now, updatedAt = now,
+        createdAt = now, updatedAt = now, pinned = pinned, tags = Tags.normalize(tags),
     )
 }
 

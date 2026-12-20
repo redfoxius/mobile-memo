@@ -55,8 +55,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.redfoxius.mobilememo.R
 import io.github.redfoxius.mobilememo.data.Secret
-import io.github.redfoxius.mobilememo.ui.ConfirmDeleteDialog
 import io.github.redfoxius.mobilememo.ui.EmptyState
+import io.github.redfoxius.mobilememo.ui.PinAndTags
+import io.github.redfoxius.mobilememo.ui.PinButton
+import io.github.redfoxius.mobilememo.ui.TagEditor
+import io.github.redfoxius.mobilememo.ui.TagFilterRow
 import io.github.redfoxius.mobilememo.ui.copyToClipboard
 
 @Composable
@@ -64,6 +67,8 @@ fun SecretsList(viewModel: SecretsViewModel, contentPadding: PaddingValues) {
     val context = LocalContext.current
     val secrets by viewModel.secrets.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
+    val allTags by viewModel.allTags.collectAsStateWithLifecycle()
+    val tag by viewModel.tag.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize().padding(contentPadding)) {
         OutlinedTextField(
@@ -81,11 +86,12 @@ fun SecretsList(viewModel: SecretsViewModel, contentPadding: PaddingValues) {
             },
             singleLine = true,
         )
+        TagFilterRow(allTags, tag, viewModel::toggleTagFilter)
         when {
-            secrets.isEmpty() && query.isNotBlank() -> EmptyState(stringResource(R.string.memos_search_empty))
+            secrets.isEmpty() && (query.isNotBlank() || tag != null) -> EmptyState(stringResource(R.string.memos_search_empty))
             secrets.isEmpty() -> EmptyState(stringResource(R.string.secrets_empty))
             else -> LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 88.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(secrets, key = { it.id }) { secret ->
@@ -134,6 +140,7 @@ private fun SecretCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                PinAndTags(secret.pinned, secret.tags)
             }
             if (secret.password.isNotEmpty()) {
                 IconButton(onClick = onCopyPassword) {
@@ -149,9 +156,9 @@ private fun SecretCard(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SecretEditor(draft: SecretDraft, viewModel: SecretsViewModel, onDeleted: (Secret) -> Unit) {
+fun SecretEditor(draft: SecretDraft, viewModel: SecretsViewModel, onTrashed: (Secret) -> Unit) {
+    val allTags by viewModel.allTags.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    var confirmDelete by remember { mutableStateOf(false) }
     // New secrets start visible so the user can see what they type; saved ones start hidden.
     var showPassword by remember { mutableStateOf(draft.isNew) }
     BackHandler { viewModel.closeEditor() }
@@ -166,9 +173,10 @@ fun SecretEditor(draft: SecretDraft, viewModel: SecretsViewModel, onDeleted: (Se
                     }
                 },
                 actions = {
+                    PinButton(draft.pinned, viewModel::togglePinned)
                     if (!draft.isNew) {
-                        IconButton(onClick = { confirmDelete = true }) {
-                            Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.action_delete))
+                        IconButton(onClick = { viewModel.trashOpen()?.let(onTrashed) }) {
+                            Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.action_trash))
                         }
                     }
                 },
@@ -249,18 +257,8 @@ fun SecretEditor(draft: SecretDraft, viewModel: SecretsViewModel, onDeleted: (Se
                 modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             )
+            TagEditor(tags = draft.tags, suggestions = allTags, onChange = viewModel::setTags)
         }
-    }
-
-    if (confirmDelete) {
-        ConfirmDeleteDialog(
-            title = stringResource(R.string.secret_delete_title),
-            onConfirm = {
-                confirmDelete = false
-                viewModel.deleteOpen()?.let(onDeleted)
-            },
-            onDismiss = { confirmDelete = false },
-        )
     }
 }
 

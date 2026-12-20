@@ -51,6 +51,7 @@ object KeePassFormat {
         val entries = secrets.map { s ->
             Entry(
                 uuid = UUID.randomUUID(),
+                tags = s.tags,
                 times = TimeData.create(Instant.ofEpochMilli(s.updatedAt)),
                 fields = EntryFields.of(
                     BasicField.Title() to EntryValue.Plain(s.name),
@@ -85,6 +86,7 @@ object KeePassFormat {
             password = fields.password?.content.orEmpty(),
             url = fields.url?.content.orEmpty(),
             notes = Transfer.notesWithExtras(fields.notes?.content.orEmpty(), extras),
+            tags = tags,
         )
     }
 }
