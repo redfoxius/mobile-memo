@@ -81,6 +81,11 @@ class MemosViewModel(private val dao: MemoDao) : ViewModel() {
         _draft.value = MemoDraft(original = null, title = "", body = "", tags = listOfNotNull(_tag.value))
     }
 
+    /** A new, unsaved note with text shared from another app. */
+    fun openShared(title: String, body: String) {
+        _draft.value = MemoDraft(original = null, title = title, body = body)
+    }
+
     fun open(memo: Memo) {
         _draft.value = MemoDraft.of(memo)
     }

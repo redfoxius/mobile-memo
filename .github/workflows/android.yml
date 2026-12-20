@@ -1,18 +1,48 @@
 name: Android build
 
+# The APK is built (and published) only from main. Pull requests get a quick check
+# (unit tests and lint, no APK). Changes to documentation alone run nothing.
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "LICENSE"
   pull_request:
+    paths-ignore:
+      - "**.md"
+      - "LICENSE"
   workflow_dispatch:
 
-concurrency:
-  group: android-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  build:
+  check:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    concurrency:
+      group: check-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Unit tests and lint
+        run: ./gradlew testDebugUnitTest lintDebug
+
+  build:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    # A newer push cancels an older build that is still running...
+    concurrency:
+      group: build-${{ github.ref }}
+      cancel-in-progress: true
     permissions:
       contents: read
     env:
@@ -63,6 +93,11 @@ jobs:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
+    # ...but a release that is being replaced always finishes (delete + create).
+    # Publishes queue up in push order; the newest one ends up as "latest".
+    concurrency:
+      group: publish-latest
+      cancel-in-progress: false
     permissions:
       contents: write
     env:

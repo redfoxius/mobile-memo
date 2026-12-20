@@ -153,4 +153,5 @@
     <string name="sync_error_password_changed">The sync password was changed on another device. Enter the new password.</string>
     <string name="sync_error_invalid">The sync file is damaged or was made by a newer version of the app.</string>
     <string name="sync_error_failed">Sync failed. Try again.</string>
+    <string name="share_target_label">Save as note</string>
 </resources>

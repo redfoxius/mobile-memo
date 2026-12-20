@@ -153,4 +153,5 @@
     <string name="sync_error_password_changed">Пароль синхронізації змінили на іншому пристрої. Введіть новий пароль.</string>
     <string name="sync_error_invalid">Файл синхронізації пошкоджено або створено новішою версією застосунку.</string>
     <string name="sync_error_failed">Не вдалося синхронізувати. Спробуйте ще раз.</string>
+    <string name="share_target_label">Зберегти як нотатку</string>
 </resources>
