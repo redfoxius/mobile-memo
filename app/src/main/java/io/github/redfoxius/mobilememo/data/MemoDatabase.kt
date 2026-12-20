@@ -1,12 +1,15 @@
 package io.github.redfoxius.mobilememo.data
 
 import android.content.Context
+import android.util.Log
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import net.zetetic.database.sqlcipher.SQLiteConnection
+import net.zetetic.database.sqlcipher.SQLiteDatabaseHook
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
 @Database(
@@ -22,6 +25,16 @@ abstract class MemoDatabase : RoomDatabase() {
     abstract fun settingDao(): SettingDao
     abstract fun tombstoneDao(): TombstoneDao
     abstract fun attachmentDao(): AttachmentDao
+
+    /** SQLCipher keeps the passphrase it was given for reconnecting; wiped by [closeAndWipe]. */
+    private var passphrase: ByteArray? = null
+
+    /** Closes the database and overwrites the passphrase held for it. */
+    fun closeAndWipe() {
+        close()
+        passphrase?.fill(0)
+        passphrase = null
+    }
 
     companion object {
         const val NAME = "mobile-memo.db"
@@ -98,13 +111,26 @@ abstract class MemoDatabase : RoomDatabase() {
         }
 
         /** Opens the SQLCipher-encrypted database with the given raw passphrase. */
+        /** SQLCipher overwrites its own memory buffers when they are freed. */
+        private val MEMORY_SECURITY = object : SQLiteDatabaseHook {
+            override fun preKey(connection: SQLiteConnection) {
+                // Hardening only: if this SQLCipher build rejects it, open the database anyway.
+                runCatching { connection.execute("PRAGMA cipher_memory_security = ON", null, null) }
+                    .onFailure { Log.w("MemoDatabase", "cipher_memory_security not applied", it) }
+            }
+
+            override fun postKey(connection: SQLiteConnection) = Unit
+        }
+
         fun open(context: Context, passphrase: ByteArray): MemoDatabase {
             System.loadLibrary("sqlcipher")
+            val key = passphrase.copyOf()
             return Room.databaseBuilder(context, MemoDatabase::class.java, NAME)
-                .openHelperFactory(SupportOpenHelperFactory(passphrase.copyOf()))
+                .openHelperFactory(SupportOpenHelperFactory(key, MEMORY_SECURITY, false))
                 .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .addCallback(CALLBACK)
                 .build()
+                .also { it.passphrase = key }
         }
     }
 }

@@ -8,7 +8,7 @@ A simple Android app for notes, to-dos and secrets (passwords, PINs, keys). Ever
 - **To-do**: quick add, mark as done, delete, clear completed
 - **Secrets**: name, login, password, website, notes; show/hide, copy (also straight from the list), password generator, search
 - Unlock with biometrics or the device PIN, pattern or password
-- Auto-lock after 60 s in the background, plus a manual lock button
+- Locks as soon as you leave the app (or with the lock button), and closes the encrypted database
 - Encrypted backups: manual export/import and automatic backups to a folder you choose
 - Move secrets to and from KeePass (`.kdbx`) and Bitwarden (`.json`, `.csv`)
 - Tags, pinning and a trash for notes and secrets
@@ -29,6 +29,7 @@ How it works:
 4. `FLAG_SECURE`: no screenshots, screen recording or previews in Recents.
 5. Android backup is disabled (`allowBackup=false`), so data never goes to Google's cloud backup.
 6. Copied passwords are flagged as sensitive (Android 13+ hides them in the clipboard preview) and are wiped from the clipboard after 45 s.
+7. **Locking ends the session.** Leaving the app (or the lock button) saves open drafts, lets sync and backup finish, drops every screen's state, closes the database and overwrites the keys kept for it (the database passphrase and the photo key); decoded photos are dropped from memory. SQLCipher runs with `cipher_memory_security`, so it wipes its own buffers too. Until the next fingerprint or PIN, nothing in the app can read the data. Opening the file picker or camera from within the app doesn't lock it. The lock is immediate rather than after a delay because Android freezes background apps, so a delayed lock might not happen until the app is opened again.
 
 What it protects against:
 
@@ -38,7 +39,8 @@ What it protects against:
 
 What it does **not** protect against:
 
-- malware with root access **on the same device** while the app is unlocked: as long as the process is alive, the decrypted database is open in memory;
+- malware with root access **on the same device** while the app is unlocked and open on screen;
+- memory forensics right after locking: the app drops its references to decrypted data and overwrites the keys, but text that was shown on screen can stay in memory until Android reuses it (Java strings can't be wiped on demand);
 - someone who knows your phone's PIN: the PIN unlocks the app too;
 - apps that can read the clipboard during the 45 s a copied password stays there;
 - a weak device PIN: the Keystore protection is only as strong as the screen lock (though hardware rate-limiting helps a lot).

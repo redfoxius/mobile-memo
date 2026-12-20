@@ -2,6 +2,12 @@
 
 The version shown in **Settings → About**. Every build also has a build number (the CI run).
 
+## 0.7.1 — 2026-12-20
+
+- Locking now closes the encrypted database instead of only hiding the screen: open drafts are saved, sync and backup finish, then the database is closed and the keys held for it are overwritten
+- The app locks as soon as you leave it (before, after 60 s in the background), so the database isn't left open while the app sits in the background; the lock button no longer asks for the fingerprint right away
+- SQLCipher wipes its own memory buffers (`cipher_memory_security`)
+
 ## 0.7.0 — 2026-12-20
 
 First release with a maintained version number (earlier builds were numbered `0.1.<build>`).

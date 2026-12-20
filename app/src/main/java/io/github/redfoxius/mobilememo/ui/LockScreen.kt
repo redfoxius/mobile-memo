@@ -41,6 +41,8 @@ import io.github.redfoxius.mobilememo.security.Vault
 fun LockScreen(
     state: Vault.State,
     deviceSecure: Boolean,
+    /** Ask for the fingerprint as soon as the app is locked (not after the lock button). */
+    autoPrompt: Boolean,
     onUnlock: () -> Unit,
     onWipe: () -> Unit,
 ) {
@@ -49,9 +51,9 @@ fun LockScreen(
     // Survives rotation, so the prompt is not shown twice.
     var autoPrompted by rememberSaveable { mutableStateOf(false) }
 
-    // Ask right away when the lock screen first appears.
-    LaunchedEffect(Unit) {
-        if (!autoPrompted && deviceSecure && state == Vault.State.Locked) {
+    // Ask right away once locking has finished (the database must be closed first).
+    LaunchedEffect(state) {
+        if (!autoPrompted && autoPrompt && deviceSecure && state == Vault.State.Locked) {
             autoPrompted = true
             onUnlock()
         }
@@ -89,7 +91,7 @@ fun LockScreen(
                         context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
                     }) { Text(stringResource(R.string.lock_open_settings)) }
                 }
-                state == Vault.State.Unlocking -> CircularProgressIndicator()
+                state == Vault.State.Unlocking || state == Vault.State.Locking -> CircularProgressIndicator()
                 failure == Vault.FailureReason.KEY_INVALIDATED -> {
                     Message(stringResource(R.string.lock_key_invalidated))
                     Button(onClick = { confirmWipe = true }) { Text(stringResource(R.string.lock_wipe)) }
