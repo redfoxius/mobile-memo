@@ -17,3 +17,4 @@ First release with a maintained version number (earlier builds were numbered `0.
 - Import and export of secrets with KeePass (`.kdbx`) and Bitwarden (`.json`, `.csv`)
 - Save text and photos from other apps through Share
 - About screen with the installed version and this feature list
+- Reproducible release builds, released as tagged versions (`v0.7.0`) with `mobile-memo-0.7.0.apk`

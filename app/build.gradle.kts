@@ -9,37 +9,25 @@ plugins {
 android {
     namespace = "io.github.redfoxius.mobilememo"
     compileSdk = 36
+    // Pinned for reproducible builds. (AGP 8.9 needs at least 35; the APK is signed
+    // separately in CI with apksigner from build-tools 34, see the workflow.)
+    buildToolsVersion = "35.0.0"
 
     defaultConfig {
         applicationId = "io.github.redfoxius.mobilememo"
         minSdk = 26
         targetSdk = 36
-        // versionCode: the CI run number, so every published build can update the previous one.
-        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        // versionName: bumped by hand for each release, together with CHANGELOG.md and the
-        // feature list in res/values*/about.xml (see "Releasing" in the README).
+        // Set by hand for each release (see "Releasing" in the README), so the same commit
+        // always builds the same APK. versionCode = major * 10000 + minor * 100 + patch.
+        versionCode = 700
         versionName = "0.7.0"
-    }
-
-    // Release signing comes from CI secrets (see README). A stable key matters here:
-    // an APK signed with a different key cannot update the app, and uninstalling it
-    // erases the encrypted data.
-    val keystorePath = System.getenv("SIGNING_KEYSTORE_PATH")
-    signingConfigs {
-        if (keystorePath != null) {
-            create("release") {
-                storeFile = file(keystorePath)
-                storePassword = System.getenv("SIGNING_STORE_PASSWORD")
-                keyAlias = System.getenv("SIGNING_KEY_ALIAS")
-                keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
-            }
-        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = true
-            signingConfig = signingConfigs.findByName("release")
+            // No signingConfig: the release APK is built unsigned and signed afterwards
+            // with apksigner, the way F-Droid checks reproducible builds.
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -59,6 +47,20 @@ android {
     buildFeatures {
         compose = true
     }
+
+    packaging {
+        jniLibs {
+            // Don't strip SQLCipher's .so files: stripping is a known source of
+            // non-reproducible APKs.
+            keepDebugSymbols += "**/*.so"
+        }
+    }
+}
+
+// The baseline profile (assets/dexopt/baseline.prof) is not always byte-for-byte
+// reproducible, so it is not generated. See https://f-droid.org/docs/Reproducible_Builds/
+tasks.whenTaskAdded {
+    if (name.contains("ArtProfile")) enabled = false
 }
 
 // The Room plugin keeps per-variant schema output separate (a plain KSP argument lets

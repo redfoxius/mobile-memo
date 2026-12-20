@@ -1,10 +1,16 @@
 name: Android build
 
-# The APK is built (and published) only from main. Pull requests get a quick check
-# (unit tests and lint, no APK). Changes to documentation alone run nothing.
+# APKs are built only from main (rolling "latest" test build) and from release tags
+# vX.Y.Z (a versioned release). Pull requests get a quick check: unit tests and lint.
+# Changes to documentation alone run nothing.
+#
+# Release builds are reproducible (https://f-droid.org/docs/Reproducible_Builds/):
+# the unsigned APK is built, rebuilt from scratch in another job and directory, and
+# both must be identical; the signature is added afterwards with apksigner.
 on:
   push:
     branches: [main]
+    tags: ["v*"]
     paths-ignore:
       - "**.md"
       - "LICENSE"
@@ -13,6 +19,16 @@ on:
       - "**.md"
       - "LICENSE"
   workflow_dispatch:
+
+env:
+  JAVA_DISTRIBUTION: temurin
+  JAVA_VERSION: "17"
+  # apksigner from build-tools 35.0.0-rc1 and later can produce APKs that apksigcopier
+  # (used by F-Droid) can't verify; 34 is known to work.
+  SIGNING_BUILD_TOOLS: "34.0.0"
+  # SHA-256 of the release signing certificate. The build fails if the APK is signed
+  # with anything else. Also the value for F-Droid's AllowedAPKSigningKeys.
+  SIGNING_CERT_SHA256: "59e0feab75c0ccae8f042c776c8c6f27c31653acf8ccb755fa0e58ea3594c0fa"
 
 jobs:
   check:
@@ -28,8 +44,8 @@ jobs:
 
       - uses: actions/setup-java@v4
         with:
-          distribution: temurin
-          java-version: 17
+          distribution: ${{ env.JAVA_DISTRIBUTION }}
+          java-version: ${{ env.JAVA_VERSION }}
 
       - uses: gradle/actions/setup-gradle@v4
 
@@ -45,56 +61,133 @@ jobs:
       cancel-in-progress: true
     permissions:
       contents: read
-    env:
-      HAS_SIGNING_KEY: ${{ secrets.SIGNING_KEYSTORE_BASE64 != '' }}
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-java@v4
         with:
-          distribution: temurin
-          java-version: 17
+          distribution: ${{ env.JAVA_DISTRIBUTION }}
+          java-version: ${{ env.JAVA_VERSION }}
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Decode signing key
-        if: env.HAS_SIGNING_KEY == 'true'
+      - name: Read the version
+        id: version
         run: |
-          echo "${{ secrets.SIGNING_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
-          echo "SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          version=$(sed -n 's/^ *versionName = "\(.*\)"$/\1/p' app/build.gradle.kts)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Version: $version"
 
-      - name: Build signed release APK
-        if: env.HAS_SIGNING_KEY == 'true'
+      - name: Tag must match versionName
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          if [ "$GITHUB_REF_NAME" != "v${{ steps.version.outputs.version }}" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match versionName ${{ steps.version.outputs.version }}"
+            exit 1
+          fi
+
+      # AGP embeds git information in the APK, so build only from a clean checkout.
+      - name: Working tree must be clean
+        run: test -z "$(git status --porcelain)"
+
+      - name: Tests, lint and unsigned release APK
+        run: |
+          ./gradlew testDebugUnitTest lintRelease assembleRelease
+          cp app/build/outputs/apk/release/app-release-unsigned.apk unsigned.apk
+
+      - name: Sign with apksigner ${{ env.SIGNING_BUILD_TOOLS }}
         env:
+          KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
-          ./gradlew testDebugUnitTest assembleRelease lintRelease
-          cp app/build/outputs/apk/release/app-release.apk mobile-memo.apk
-
-      # Without the secrets the APK gets a throwaway debug key: it installs fine,
-      # but the next build cannot update it.
-      - name: Build debug APK (no signing key configured)
-        if: env.HAS_SIGNING_KEY != 'true'
-        run: |
-          ./gradlew testDebugUnitTest assembleDebug lintDebug
-          cp app/build/outputs/apk/debug/app-debug.apk mobile-memo.apk
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::Signing secrets are not set (see README, Signing key)"
+            exit 1
+          fi
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;$SIGNING_BUILD_TOOLS" > /dev/null
+          tools="$ANDROID_HOME/build-tools/$SIGNING_BUILD_TOOLS"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          "$tools/zipalign" -c -p 4 unsigned.apk
+          "$tools/apksigner" sign \
+            --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "$SIGNING_KEY_ALIAS" \
+            --ks-pass env:SIGNING_STORE_PASSWORD --key-pass env:SIGNING_KEY_PASSWORD \
+            --out signed.apk unsigned.apk
+          rm -f "$RUNNER_TEMP/release.jks"
+          cert=$("$tools/apksigner" verify --print-certs signed.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          if [ "$cert" != "$SIGNING_CERT_SHA256" ]; then
+            echo "::error::Signed with an unexpected certificate: $cert"
+            exit 1
+          fi
+          cp signed.apk "mobile-memo-${{ steps.version.outputs.version }}.apk"
+          sha256sum "mobile-memo-${{ steps.version.outputs.version }}.apk" unsigned.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: mobile-memo-apk
-          path: mobile-memo.apk
+          path: |
+            mobile-memo-*.apk
+            unsigned.apk
           retention-days: 7
 
-  # One rolling pre-release called "latest": the previous one is deleted, so there is
-  # always exactly one downloadable build at a fixed link.
-  publish:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+  # Rebuild from scratch in another directory, on another runner, without the Gradle
+  # cache, and require the same bytes. Then do what F-Droid does: copy the signature
+  # from our signed APK onto the rebuilt one; the result must be our signed APK.
+  reproducible:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: rebuild
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: ${{ env.JAVA_DISTRIBUTION }}
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: true
+
+      - name: Rebuild the unsigned release APK
+        working-directory: rebuild
+        run: ./gradlew assembleRelease
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: mobile-memo-apk
+          path: first
+
+      - name: Compare the two builds
+        run: |
+          sha256sum first/unsigned.apk rebuild/app/build/outputs/apk/release/app-release-unsigned.apk
+          if ! cmp -s first/unsigned.apk rebuild/app/build/outputs/apk/release/app-release-unsigned.apk; then
+            echo "::error::The release APK is not reproducible"
+            sudo apt-get update -qq && sudo apt-get install -y -qq diffoscope-minimal > /dev/null
+            diffoscope --text - first/unsigned.apk rebuild/app/build/outputs/apk/release/app-release-unsigned.apk | head -n 300 || true
+            exit 1
+          fi
+
+      - name: Signature copies onto the rebuilt APK (as F-Droid checks)
+        run: |
+          pipx install apksigcopier > /dev/null
+          signed=$(ls first/mobile-memo-*.apk)
+          apksigcopier copy "$signed" rebuild/app/build/outputs/apk/release/app-release-unsigned.apk copied.apk
+          cmp "$signed" copied.apk
+
+  # The rolling "latest" pre-release, for test builds from main.
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: [build, reproducible]
+    runs-on: ubuntu-latest
     # ...but a release that is being replaced always finishes (delete + create).
-    # Publishes queue up in push order; the newest one ends up as "latest".
     concurrency:
       group: publish-latest
       cancel-in-progress: false
@@ -110,12 +203,42 @@ jobs:
 
       - name: Replace the "latest" release
         run: |
+          cp mobile-memo-*.apk mobile-memo.apk
           gh release delete latest --cleanup-tag --yes || true
           gh release create latest mobile-memo.apk \
             --prerelease \
             --target "$GITHUB_SHA" \
-            --title "Latest build #${{ github.run_number }}" \
-            --notes "Built from ${GITHUB_SHA::7}. Download mobile-memo.apk on the phone and install it. This release is replaced on every push to main."
+            --title "Latest build (${{ needs.build.outputs.version }}, ${GITHUB_SHA::7})" \
+            --notes "Test build from main at ${GITHUB_SHA::7}. Download mobile-memo.apk on the phone and install it. Replaced on every push to main; versioned releases are tagged vX.Y.Z."
+
+  # A versioned release for a vX.Y.Z tag, with mobile-memo-X.Y.Z.apk.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, reproducible]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: mobile-memo-apk
+          path: dist
+
+      - name: Create the release
+        run: |
+          apk="dist/mobile-memo-$VERSION.apk"
+          (cd dist && sha256sum "mobile-memo-$VERSION.apk" > "mobile-memo-$VERSION.apk.sha256")
+          # This version's section of CHANGELOG.md becomes the release notes.
+          awk -v v="$VERSION" '$0 ~ "^## "v"( |$)" {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+          test -s notes.md || echo "Mobile Memo $VERSION" > notes.md
+          gh release create "$GITHUB_REF_NAME" "$apk" "$apk.sha256" \
+            --verify-tag --title "Mobile Memo $VERSION" --notes-file notes.md
 
   # Keep only the newest workflow artifact in the repository.
   cleanup:
@@ -126,10 +249,15 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      # Only artifacts of runs that have finished: another run (say, a tag pushed right
+      # after a merge) may still need its own.
       - name: Delete older artifacts
         run: |
           gh api --paginate "repos/${{ github.repository }}/actions/artifacts?per_page=100" \
-            --jq ".artifacts[] | select(.workflow_run.id != ${{ github.run_id }}) | .id" |
-          while read -r id; do
-            gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$id"
+            --jq ".artifacts[] | select(.workflow_run.id != ${{ github.run_id }}) | \"\\(.id) \\(.workflow_run.id)\"" |
+          while read -r id run; do
+            status=$(gh api "repos/${{ github.repository }}/actions/runs/$run" --jq .status 2>/dev/null || echo completed)
+            if [ "$status" = "completed" ]; then
+              gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$id"
+            fi
           done
