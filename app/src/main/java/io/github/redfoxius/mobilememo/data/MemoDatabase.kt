@@ -10,8 +10,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
 @Database(
-    entities = [Memo::class, Todo::class, Secret::class, Setting::class, Tombstone::class],
-    version = 4,
+    entities = [Memo::class, Todo::class, Secret::class, Setting::class, Tombstone::class, Attachment::class],
+    version = 5,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -21,6 +21,7 @@ abstract class MemoDatabase : RoomDatabase() {
     abstract fun secretDao(): SecretDao
     abstract fun settingDao(): SettingDao
     abstract fun tombstoneDao(): TombstoneDao
+    abstract fun attachmentDao(): AttachmentDao
 
     companion object {
         const val NAME = "mobile-memo.db"
@@ -79,6 +80,19 @@ abstract class MemoDatabase : RoomDatabase() {
             }
         }
 
+        /** Photo attachments. */
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `attachments` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`uid` TEXT NOT NULL, `owner_uid` TEXT NOT NULL, `name` TEXT NOT NULL, `mime` TEXT NOT NULL, " +
+                        "`size` INTEGER NOT NULL, `width` INTEGER NOT NULL, `height` INTEGER NOT NULL, " +
+                        "`created_at` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_attachments_owner_uid` ON `attachments` (`owner_uid`)")
+            }
+        }
+
         private val CALLBACK = object : RoomDatabase.Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) = createTombstoneTriggers(db)
         }
@@ -88,7 +102,7 @@ abstract class MemoDatabase : RoomDatabase() {
             System.loadLibrary("sqlcipher")
             return Room.databaseBuilder(context, MemoDatabase::class.java, NAME)
                 .openHelperFactory(SupportOpenHelperFactory(passphrase.copyOf()))
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .addCallback(CALLBACK)
                 .build()
         }

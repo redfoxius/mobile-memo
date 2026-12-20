@@ -54,6 +54,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.redfoxius.mobilememo.R
+import io.github.redfoxius.mobilememo.attachments.AttachmentsSection
+import io.github.redfoxius.mobilememo.attachments.AttachmentsViewModel
 import io.github.redfoxius.mobilememo.data.Secret
 import io.github.redfoxius.mobilememo.ui.EmptyState
 import io.github.redfoxius.mobilememo.ui.PinAndTags
@@ -63,7 +65,7 @@ import io.github.redfoxius.mobilememo.ui.TagFilterRow
 import io.github.redfoxius.mobilememo.ui.copyToClipboard
 
 @Composable
-fun SecretsList(viewModel: SecretsViewModel, contentPadding: PaddingValues) {
+fun SecretsList(viewModel: SecretsViewModel, contentPadding: PaddingValues, attachmentCounts: Map<String, Int> = emptyMap()) {
     val context = LocalContext.current
     val secrets by viewModel.secrets.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
@@ -97,6 +99,7 @@ fun SecretsList(viewModel: SecretsViewModel, contentPadding: PaddingValues) {
                 items(secrets, key = { it.id }) { secret ->
                     SecretCard(
                         secret,
+                        attachments = attachmentCounts[secret.uid] ?: 0,
                         onClick = { viewModel.open(secret) },
                         onCopyPassword = {
                             copyToClipboard(context, "password", secret.password, sensitive = true)
@@ -112,6 +115,7 @@ fun SecretsList(viewModel: SecretsViewModel, contentPadding: PaddingValues) {
 @Composable
 private fun SecretCard(
     secret: Secret,
+    attachments: Int,
     onClick: () -> Unit,
     onCopyPassword: () -> Unit,
     modifier: Modifier = Modifier,
@@ -140,7 +144,7 @@ private fun SecretCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                PinAndTags(secret.pinned, secret.tags)
+                PinAndTags(secret.pinned, secret.tags, attachments)
             }
             if (secret.password.isNotEmpty()) {
                 IconButton(onClick = onCopyPassword) {
@@ -156,7 +160,13 @@ private fun SecretCard(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SecretEditor(draft: SecretDraft, viewModel: SecretsViewModel, onTrashed: (Secret) -> Unit) {
+fun SecretEditor(
+    draft: SecretDraft,
+    viewModel: SecretsViewModel,
+    attachments: AttachmentsViewModel,
+    onExternalActivity: () -> Unit,
+    onTrashed: (Secret) -> Unit,
+) {
     val allTags by viewModel.allTags.collectAsStateWithLifecycle()
     val context = LocalContext.current
     // New secrets start visible so the user can see what they type; saved ones start hidden.
@@ -256,6 +266,12 @@ fun SecretEditor(draft: SecretDraft, viewModel: SecretsViewModel, onTrashed: (Se
                 minLines = 3,
                 modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            )
+            AttachmentsSection(
+                ownerUid = draft.uid,
+                viewModel = attachments,
+                onExternalActivity = onExternalActivity,
+                onCountChange = { viewModel.setHasAttachments(it > 0) },
             )
             TagEditor(tags = draft.tags, suggestions = allTags, onChange = viewModel::setTags)
         }

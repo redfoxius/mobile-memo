@@ -62,6 +62,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.redfoxius.mobilememo.R
+import io.github.redfoxius.mobilememo.attachments.AttachmentsSection
+import io.github.redfoxius.mobilememo.attachments.AttachmentsViewModel
 import io.github.redfoxius.mobilememo.data.Memo
 import io.github.redfoxius.mobilememo.ui.EmptyState
 import io.github.redfoxius.mobilememo.ui.PinAndTags
@@ -71,7 +73,7 @@ import io.github.redfoxius.mobilememo.ui.TagFilterRow
 import io.github.redfoxius.mobilememo.ui.relativeTime
 
 @Composable
-fun MemosList(viewModel: MemosViewModel, contentPadding: PaddingValues) {
+fun MemosList(viewModel: MemosViewModel, contentPadding: PaddingValues, attachmentCounts: Map<String, Int> = emptyMap()) {
     val memos by viewModel.memos.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
     val allTags by viewModel.allTags.collectAsStateWithLifecycle()
@@ -102,7 +104,7 @@ fun MemosList(viewModel: MemosViewModel, contentPadding: PaddingValues) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(memos, key = { it.id }) { memo ->
-                    MemoCard(memo, onClick = { viewModel.open(memo) }, modifier = Modifier.animateItem())
+                    MemoCard(memo, attachmentCounts[memo.uid] ?: 0, onClick = { viewModel.open(memo) }, modifier = Modifier.animateItem())
                 }
             }
         }
@@ -110,7 +112,7 @@ fun MemosList(viewModel: MemosViewModel, contentPadding: PaddingValues) {
 }
 
 @Composable
-private fun MemoCard(memo: Memo, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun MemoCard(memo: Memo, attachments: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Card(onClick = onClick, modifier = modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Text(
@@ -140,8 +142,8 @@ private fun MemoCard(memo: Memo, onClick: () -> Unit, modifier: Modifier = Modif
                 )
             }
             Spacer(Modifier.height(8.dp))
-            PinAndTags(memo.pinned, memo.tags)
-            if (memo.pinned || memo.tags.isNotEmpty()) Spacer(Modifier.height(4.dp))
+            PinAndTags(memo.pinned, memo.tags, attachments)
+            if (memo.pinned || memo.tags.isNotEmpty() || attachments > 0) Spacer(Modifier.height(4.dp))
             Text(
                 relativeTime(memo.updatedAt),
                 style = MaterialTheme.typography.labelSmall,
@@ -153,11 +155,17 @@ private fun MemoCard(memo: Memo, onClick: () -> Unit, modifier: Modifier = Modif
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MemoEditor(draft: MemoDraft, viewModel: MemosViewModel, onTrashed: (Memo) -> Unit) {
+fun MemoEditor(
+    draft: MemoDraft,
+    viewModel: MemosViewModel,
+    attachments: AttachmentsViewModel,
+    onExternalActivity: () -> Unit,
+    onTrashed: (Memo) -> Unit,
+) {
     val allTags by viewModel.allTags.collectAsStateWithLifecycle()
     BackHandler { viewModel.closeEditor() }
 
-    val noteKey = draft.original?.id
+    val noteKey = draft.uid
     // Saved notes open as rendered Markdown; new or empty ones open for editing.
     var editing by rememberSaveable(noteKey) { mutableStateOf(draft.isNew || draft.body.isBlank()) }
     var body by remember(noteKey) { mutableStateOf(TextFieldValue(draft.body, TextRange(draft.body.length))) }
@@ -269,6 +277,13 @@ fun MemoEditor(draft: MemoDraft, viewModel: MemosViewModel, onTrashed: (Memo) ->
                     )
                 }
             }
+            AttachmentsSection(
+                ownerUid = draft.uid,
+                viewModel = attachments,
+                onExternalActivity = onExternalActivity,
+                onCountChange = { viewModel.setHasAttachments(it > 0) },
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
             TagEditor(
                 tags = draft.tags,
                 suggestions = allTags,

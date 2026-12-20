@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.redfoxius.mobilememo.data.Secret
 import io.github.redfoxius.mobilememo.data.SecretDao
 import io.github.redfoxius.mobilememo.data.Tags
+import io.github.redfoxius.mobilememo.data.newUid
 import io.github.redfoxius.mobilememo.security.PasswordGenerator
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -28,15 +29,17 @@ data class SecretDraft(
     val notes: String = "",
     val pinned: Boolean = false,
     val tags: List<String> = emptyList(),
+    val uid: String = original?.uid ?: newUid(),
+    val hasAttachments: Boolean = false,
 ) {
     val isNew get() = original == null
-    val isEmpty get() = listOf(name, username, password, url, notes).all { it.isBlank() }
+    val isEmpty get() = listOf(name, username, password, url, notes).all { it.isBlank() } && !hasAttachments
 
     fun differsFrom(s: Secret) = toSecret(s.updatedAt) != s
 
     fun toSecret(now: Long): Secret {
         val base = original ?: Secret(
-            name = "", username = "", password = "", url = "", notes = "", createdAt = now, updatedAt = now,
+            name = "", username = "", password = "", url = "", notes = "", createdAt = now, updatedAt = now, uid = uid,
         )
         return base.copy(
             name = name.trim(), username = username.trim(), password = password, url = url.trim(), notes = notes,
@@ -95,6 +98,21 @@ class SecretsViewModel(private val dao: SecretDao) : ViewModel() {
     fun togglePinned() = edit { it.copy(pinned = !it.pinned) }
 
     fun setTags(tags: List<String>) = edit { it.copy(tags = Tags.normalize(tags)) }
+
+    private val savingNew = mutableSetOf<String>()
+
+    /** As for notes: a new secret is saved as soon as it gets its first photo. */
+    fun setHasAttachments(has: Boolean) {
+        val d = _draft.value ?: return
+        if (d.hasAttachments != has) _draft.value = d.copy(hasAttachments = has)
+        if (!has || d.original != null || !savingNew.add(d.uid)) return
+        viewModelScope.launch {
+            val secret = d.toSecret(System.currentTimeMillis())
+            val id = dao.insert(secret)
+            _draft.update { cur -> if (cur?.uid == d.uid) cur.copy(original = secret.copy(id = id)) else cur }
+            savingNew.remove(d.uid)
+        }
+    }
 
     fun closeEditor() {
         val d = _draft.value ?: return

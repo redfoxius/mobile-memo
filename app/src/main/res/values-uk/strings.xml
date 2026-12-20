@@ -154,4 +154,10 @@
     <string name="sync_error_invalid">Файл синхронізації пошкоджено або створено новішою версією застосунку.</string>
     <string name="sync_error_failed">Не вдалося синхронізувати. Спробуйте ще раз.</string>
     <string name="share_target_label">Зберегти як нотатку</string>
+    <string name="attach_camera">Фото</string>
+    <string name="attach_gallery">Галерея</string>
+    <string name="attach_open">Відкрити фото</string>
+    <string name="attach_delete">Видалити фото</string>
+    <string name="attach_delete_confirm">Видалити це фото?</string>
+    <string name="attach_failed">Не вдалося додати фото</string>
 </resources>

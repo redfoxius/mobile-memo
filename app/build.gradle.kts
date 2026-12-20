@@ -86,6 +86,7 @@ dependencies {
     implementation(libs.androidx.sqlite.ktx)
     implementation(libs.sqlcipher.android)
     implementation(libs.androidx.documentfile)
+    implementation(libs.androidx.exifinterface)
     implementation(libs.kotpass)
     // kotpass exposes okio types (e.g. in Meta) but only declares it as a runtime dependency.
     implementation(libs.okio)

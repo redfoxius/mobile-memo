@@ -6,8 +6,10 @@ import org.junit.Test
 class BackupCodecTest {
 
     // Backups don't carry sync ids: imported items get new ones.
-    private fun BackupData.withoutUids() = BackupData(
-        memos.map { it.copy(uid = "") }, todos.map { it.copy(uid = "") }, secrets.map { it.copy(uid = "") },
+    private fun BackupData.withoutUids() = copy(
+        memos = memos.map { it.copy(uid = "") },
+        todos = todos.map { it.copy(uid = "") },
+        secrets = secrets.map { it.copy(uid = "") },
     )
 
     private fun assertSameData(expected: BackupData, actual: BackupData) =
@@ -71,6 +73,18 @@ class BackupCodecTest {
     fun otherSaltIsAMismatch() {
         val bytes = BackupCodec.encode(data, "backup-pass".toCharArray())
         BackupCodec.decrypt(bytes, BackupCodec.deriveKey("backup-pass".toCharArray()))
+    }
+
+    @Test
+    fun photosRoundTrip() {
+        val withPhotos = data.copy(
+            attachments = listOf(
+                BackupAttachment(BackupAttachment.Owner.MEMO, 1, "scan.jpg", byteArrayOf(1, 2, 3)),
+                BackupAttachment(BackupAttachment.Owner.SECRET, 0, "id.jpg", ByteArray(1000) { it.toByte() }),
+            ),
+        )
+        val bytes = BackupCodec.encode(withPhotos, "backup-pass".toCharArray())
+        assertSameData(withPhotos, BackupCodec.decode(bytes, "backup-pass".toCharArray()))
     }
 
     @Test
