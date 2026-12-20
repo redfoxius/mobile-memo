@@ -101,13 +101,27 @@ Logins become secrets; Bitwarden secure notes become secrets with just a name an
 
 ## Installing
 
-The latest APK is always at one link: **[mobile-memo.apk](https://github.com/redfoxius/mobile-memo/releases/download/latest/mobile-memo.apk)** (release [`latest`](https://github.com/redfoxius/mobile-memo/releases/tag/latest)). Open it on the phone and allow installing from the browser.
+- **Releases**: each version `X.Y.Z` has a GitHub release [`vX.Y.Z`](https://github.com/redfoxius/mobile-memo/releases) with `mobile-memo-X.Y.Z.apk` and its SHA-256.
+- **Test builds**: the newest build from `main` is always at **[mobile-memo.apk](https://github.com/redfoxius/mobile-memo/releases/download/latest/mobile-memo.apk)** (pre-release [`latest`](https://github.com/redfoxius/mobile-memo/releases/tag/latest)), replaced on every push to `main`.
 
-GitHub Actions builds it only on pushes to `main` (changes to documentation alone don't trigger a build) and replaces the previous release, so there is always exactly one build. Pull requests only run unit tests and lint, without building an APK. The newest build is also kept as the `mobile-memo-apk` artifact; older artifacts are deleted automatically.
+Open the APK on the phone and allow installing from the browser. Both are signed with the same key, so either can update the other.
+
+CI builds APKs only for pushes to `main` and for release tags (changes to documentation alone run nothing). Pull requests only run unit tests and lint.
+
+### Reproducible builds
+
+Release APKs are [reproducible](https://f-droid.org/docs/Reproducible_Builds/): the same tagged commit always gives the same bytes, so anyone (F-Droid included) can check that the published APK was built from this source.
+
+- Pinned tools: Gradle 8.11.1 with its SHA-256 checked, JDK 17 (Temurin), build-tools 35.0.0 for the build.
+- No sources of randomness in the APK: the baseline profile isn't generated, SQLCipher's `.so` files aren't stripped, version numbers are in the code (not from CI), and releases are built from a clean checkout of the tag.
+- The APK is built unsigned and signed afterwards with `apksigner` from build-tools **34** (newer ones can produce APKs F-Droid's tools can't verify). CI checks the signing certificate.
+- Every CI build is rebuilt from scratch in a second job (another runner, another directory, no Gradle cache). The two unsigned APKs must be identical, and copying our signature onto the rebuilt APK with `apksigcopier` must give our signed APK byte for byte, which is exactly the check F-Droid does. Otherwise the build fails and shows a `diffoscope` diff.
+
+Signing certificate SHA-256: `59e0feab75c0ccae8f042c776c8c6f27c31653acf8ccb755fa0e58ea3594c0fa`
 
 ### Signing key (one-time setup)
 
-For new builds to **update** the installed app instead of requiring a reinstall (which erases the encrypted data), CI has to sign them with the same key. Create one locally:
+For new builds to **update** the installed app instead of requiring a reinstall (which erases the encrypted data), every build has to be signed with the same key. Create one locally:
 
 ```bash
 keytool -genkeypair -v -keystore mobile-memo.jks -alias mobile-memo \
@@ -124,7 +138,7 @@ Then add these secrets under **Settings → Secrets and variables → Actions**:
 | `SIGNING_KEY_ALIAS` | `mobile-memo` |
 | `SIGNING_KEY_PASSWORD` | key password |
 
-Without the secrets, CI builds a debug APK with a throwaway key: it installs, but the next build cannot update it. Keep the `.jks` file somewhere safe: without it, updates are impossible.
+and put the new certificate's SHA-256 in `SIGNING_CERT_SHA256` in the workflow. Without the secrets the build fails. Keep the `.jks` file somewhere safe: without it, updates are impossible.
 
 ## Tech stack
 
@@ -133,20 +147,30 @@ Kotlin, Jetpack Compose (Material 3), Room + SQLCipher, AndroidX Biometric, Andr
 ## Building
 
 ```bash
-./gradlew assembleDebug
+./gradlew assembleDebug     # debug APK, signed with the local debug key
+./gradlew assembleRelease   # unsigned release APK, the one CI signs and publishes
 ```
 
-The APK ends up in `app/build/outputs/apk/debug/`. You can also open the project in Android Studio and run the `app` configuration. The device or emulator needs a screen lock (PIN, pattern or password).
+The debug APK ends up in `app/build/outputs/apk/debug/`. You can also open the project in Android Studio and run the `app` configuration. The device or emulator needs a screen lock (PIN, pattern or password).
 
 ## Releasing
 
-Every push to `main` publishes a build, but the version shown to users changes only when you release one on purpose:
+1. In a pull request: bump `versionName` **and** `versionCode` in `app/build.gradle.kts` ([semantic versioning](https://semver.org); `versionCode = major × 10000 + minor × 100 + patch`, e.g. 0.7.1 → 701), add a section to [`CHANGELOG.md`](CHANGELOG.md), and update the feature list in `app/src/main/res/values/about.xml` and `values-uk/about.xml` if what the app can do has changed (shown under **Settings → About**).
+2. Merge it, then tag the merge commit and push the tag:
 
-1. Bump `versionName` in `app/build.gradle.kts` ([semantic versioning](https://semver.org): new features → minor, fixes → patch).
-2. Add a section to [`CHANGELOG.md`](CHANGELOG.md).
-3. Update the feature list in `app/src/main/res/values/about.xml` and `values-uk/about.xml` if what the app can do has changed. It is shown under **Settings → About**.
+   ```bash
+   git tag -a v0.7.1 -m "Mobile Memo 0.7.1" && git push origin v0.7.1
+   ```
 
-Do all three in the same pull request as the change. `versionCode` comes from the CI run number, so it needs no attention.
+3. CI checks that the tag matches `versionName`, builds and verifies the APK and creates the release `v0.7.1` with `mobile-memo-0.7.1.apk`; the changelog section becomes the release notes.
+
+### F-Droid (later)
+
+Because the builds are reproducible, F-Droid can publish **our** signed APK instead of signing its own: in the app's `fdroiddata` metadata, `Binaries` points at the release APK (`https://github.com/redfoxius/mobile-memo/releases/download/v%v/mobile-memo-%v.apk`) and `AllowedAPKSigningKeys` is the certificate SHA-256 above. F-Droid then builds each version itself and publishes our APK only if its build matches.
+
+### Google Play (if ever)
+
+Nothing here blocks Play. Two things to decide then: Play takes an app bundle (`./gradlew bundleRelease`, an `.aab`) rather than an APK, and to let users move between Play and GitHub/F-Droid installs without reinstalling (which would erase their data), choose **"use your own app signing key"** in Play App Signing and give it this same key, instead of a key Google generates.
 
 ## License
 
