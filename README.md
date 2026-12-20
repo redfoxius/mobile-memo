@@ -138,6 +138,16 @@ Kotlin, Jetpack Compose (Material 3), Room + SQLCipher, AndroidX Biometric, Andr
 
 The APK ends up in `app/build/outputs/apk/debug/`. You can also open the project in Android Studio and run the `app` configuration. The device or emulator needs a screen lock (PIN, pattern or password).
 
+## Releasing
+
+Every push to `main` publishes a build, but the version shown to users changes only when you release one on purpose:
+
+1. Bump `versionName` in `app/build.gradle.kts` ([semantic versioning](https://semver.org): new features → minor, fixes → patch).
+2. Add a section to [`CHANGELOG.md`](CHANGELOG.md).
+3. Update the feature list in `app/src/main/res/values/about.xml` and `values-uk/about.xml` if what the app can do has changed. It is shown under **Settings → About**.
+
+Do all three in the same pull request as the change. `versionCode` comes from the CI run number, so it needs no attention.
+
 ## License
 
 [MIT](LICENSE)

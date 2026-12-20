@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    What this version of the app can do, shown on the About screen.
+    Update together with versionName (app/build.gradle.kts) and CHANGELOG.md.
+-->
+<resources>
+    <string-array name="about_features">
+        <item>Notes with Markdown and checkboxes you can tick in place</item>
+        <item>To-do list with completed tasks grouped</item>
+        <item>Secrets: logins and passwords with a generator and safe copying</item>
+        <item>Tags, pinning and a 30-day trash for notes and secrets</item>
+        <item>Photo attachments, such as document scans, stored encrypted</item>
+        <item>Unlock with fingerprint, face or screen lock; everything is encrypted on the device</item>
+        <item>Encrypted backups: manual, and automatic to a folder you choose</item>
+        <item>Sync between devices through a folder kept in sync by Syncthing or Nextcloud</item>
+        <item>Import and export of secrets with KeePass and Bitwarden</item>
+        <item>Save text and photos from other apps through Share</item>
+    </string-array>
+</resources>

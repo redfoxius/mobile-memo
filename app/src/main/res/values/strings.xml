@@ -160,4 +160,10 @@
     <string name="attach_delete">Delete photo</string>
     <string name="attach_delete_confirm">Delete this photo?</string>
     <string name="attach_failed">Could not add the photo</string>
+    <string name="about_title">About</string>
+    <string name="about_version">Version %1$s (build %2$d)</string>
+    <string name="about_features_title">What this version can do</string>
+    <string name="about_source">Source code on GitHub</string>
+    <string name="about_issues">Report a problem or suggest an idea</string>
+    <string name="about_license">License</string>
 </resources>

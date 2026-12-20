@@ -14,9 +14,11 @@ android {
         applicationId = "io.github.redfoxius.mobilememo"
         minSdk = 26
         targetSdk = 36
-        // CI passes the run number so every published build can update the previous one.
+        // versionCode: the CI run number, so every published build can update the previous one.
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionName = "0.1.$versionCode"
+        // versionName: bumped by hand for each release, together with CHANGELOG.md and the
+        // feature list in res/values*/about.xml (see "Releasing" in the README).
+        versionName = "0.7.0"
     }
 
     // Release signing comes from CI secrets (see README). A stable key matters here:
