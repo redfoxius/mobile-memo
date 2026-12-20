@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -42,7 +43,22 @@ class AttachmentsViewModel(private val store: AttachmentStore) : ViewModel() {
     /** The camera writes here; the file is deleted as soon as it is encrypted. */
     private var pendingCapture: File? = null
 
-    fun observeFor(ownerUid: String): Flow<List<Attachment>> = store.observeFor(ownerUid)
+    private val perOwner = mutableMapOf<String, StateFlow<List<Attachment>>>()
+
+    /**
+     * The photos of one note or secret. Held in this view model's scope, which locking
+     * cancels before the database closes: a screen still on display when the app comes
+     * back then reads the last list instead of querying a closed database (which crashed
+     * the app when it had been locked with a note open).
+     */
+    fun observeFor(ownerUid: String): StateFlow<List<Attachment>> = perOwner.getOrPut(ownerUid) {
+        store.observeFor(ownerUid)
+            .catch { e ->
+                Log.w("Attachments", "Could not read the photo list", e)
+                emit(emptyList())
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }
 
     suspend fun thumbnail(attachment: Attachment, maxSide: Int) = store.loadBitmap(attachment, maxSide)
 

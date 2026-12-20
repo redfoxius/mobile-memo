@@ -75,7 +75,7 @@ fun AttachmentsSection(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val attachments by remember(ownerUid) { viewModel.observeFor(ownerUid) }.collectAsStateWithLifecycle(emptyList())
+    val attachments by remember(ownerUid) { viewModel.observeFor(ownerUid) }.collectAsStateWithLifecycle()
     val adding by viewModel.adding.collectAsStateWithLifecycle()
     LaunchedEffect(attachments.size) { onCountChange(attachments.size) }
 

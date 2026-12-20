@@ -4,6 +4,7 @@ The version shown in **Settings → About**. Every build also has a build number
 
 ## 0.7.3 — 2026-12-20
 
+- Fixed: the app crashed on return when it had been locked with a note open. The crash also left the fingerprint dialog stuck, so it stopped appearing until another app used the fingerprint
 - Diagnostics now record why the previous run of the app ended (crash, freeze, low memory) and where a crash happened in the code, to find a crash after locking from an open note
 
 ## 0.7.2 — 2026-12-20
