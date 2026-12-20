@@ -1,6 +1,27 @@
 package io.github.redfoxius.mobilememo.ui.memos
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
+import androidx.compose.material.icons.outlined.CheckBox
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FormatBold
+import androidx.compose.material.icons.outlined.FormatItalic
+import androidx.compose.material.icons.outlined.Title
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import io.github.redfoxius.mobilememo.markdown.Markdown
+import io.github.redfoxius.mobilememo.markdown.MarkdownView
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -98,13 +119,24 @@ private fun MemoCard(memo: Memo, onClick: () -> Unit, modifier: Modifier = Modif
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (memo.body.isNotBlank()) {
+            val preview = remember(memo.body) { Markdown.preview(memo.body) }
+            if (preview.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    memo.body,
+                    preview,
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
+                )
+            }
+            val progress = remember(memo.body) { Markdown.taskProgress(memo.body) }
+            if (progress != null) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    stringResource(R.string.memo_tasks_progress, progress.done, progress.total),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (progress.done == progress.total) MaterialTheme.colorScheme.tertiary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Spacer(Modifier.height(8.dp))
@@ -125,6 +157,20 @@ fun MemoEditor(draft: MemoDraft, viewModel: MemosViewModel, onTrashed: (Memo) ->
     val allTags by viewModel.allTags.collectAsStateWithLifecycle()
     BackHandler { viewModel.closeEditor() }
 
+    val noteKey = draft.original?.id
+    // Saved notes open as rendered Markdown; new or empty ones open for editing.
+    var editing by rememberSaveable(noteKey) { mutableStateOf(draft.isNew || draft.body.isBlank()) }
+    var body by remember(noteKey) { mutableStateOf(TextFieldValue(draft.body, TextRange(draft.body.length))) }
+    // Ticking a box in view mode changes the draft; keep the edit field in step.
+    LaunchedEffect(draft.body) {
+        if (draft.body != body.text) body = TextFieldValue(draft.body, TextRange(draft.body.length))
+    }
+    fun setBody(value: TextFieldValue) {
+        body = value
+        viewModel.updateBody(value.text)
+    }
+    fun applyEdit(edit: Markdown.Edit) = setBody(TextFieldValue(edit.text, TextRange(edit.cursor)))
+
     val transparent = TextFieldDefaults.colors(
         focusedContainerColor = Color.Transparent,
         unfocusedContainerColor = Color.Transparent,
@@ -142,6 +188,14 @@ fun MemoEditor(draft: MemoDraft, viewModel: MemosViewModel, onTrashed: (Memo) ->
                     }
                 },
                 actions = {
+                    if (draft.body.isNotBlank()) {
+                        IconButton(onClick = { editing = !editing }) {
+                            Icon(
+                                if (editing) Icons.Outlined.Visibility else Icons.Outlined.Edit,
+                                contentDescription = stringResource(if (editing) R.string.memo_view else R.string.memo_edit_action),
+                            )
+                        }
+                    }
                     PinButton(draft.pinned, viewModel::togglePinned)
                     if (!draft.isNew) {
                         IconButton(onClick = { viewModel.trashOpen()?.let(onTrashed) }) {
@@ -151,39 +205,111 @@ fun MemoEditor(draft: MemoDraft, viewModel: MemosViewModel, onTrashed: (Memo) ->
                 },
             )
         },
+        bottomBar = {
+            if (editing) {
+                FormatToolbar(
+                    onTask = { applyEdit(Markdown.togglePrefix(body.text, body.selection.start, "- [ ] ")) },
+                    onBullet = { applyEdit(Markdown.togglePrefix(body.text, body.selection.start, "- ")) },
+                    onHeading = { applyEdit(Markdown.togglePrefix(body.text, body.selection.start, "## ")) },
+                    onBold = { applyEdit(Markdown.wrap(body.text, body.selection.start, body.selection.end, "**")) },
+                    onItalic = { applyEdit(Markdown.wrap(body.text, body.selection.start, body.selection.end, "*")) },
+                )
+            }
+        },
     ) { padding ->
         Column(
             Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .consumeWindowInsets(padding)
                 .imePadding()
                 .verticalScroll(rememberScrollState()),
         ) {
-            TextField(
-                value = draft.title,
-                onValueChange = viewModel::updateTitle,
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(stringResource(R.string.memo_title)) },
-                textStyle = MaterialTheme.typography.titleLarge,
-                colors = transparent,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-            )
-            TextField(
-                value = draft.body,
-                onValueChange = viewModel::updateBody,
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(stringResource(R.string.memo_body)) },
-                textStyle = MaterialTheme.typography.bodyLarge,
-                colors = transparent,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-            )
+            if (editing) {
+                TextField(
+                    value = draft.title,
+                    onValueChange = viewModel::updateTitle,
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text(stringResource(R.string.memo_title)) },
+                    textStyle = MaterialTheme.typography.titleLarge,
+                    colors = transparent,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                )
+                TextField(
+                    value = body,
+                    onValueChange = { new ->
+                        setBody(
+                            Markdown.afterEnter(body.text, new.text, new.selection.start)
+                                ?.let { TextFieldValue(it.text, TextRange(it.cursor)) }
+                                ?: new
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text(stringResource(R.string.memo_body_hint)) },
+                    textStyle = MaterialTheme.typography.bodyLarge,
+                    colors = transparent,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                )
+            } else {
+                // Tapping the note (outside boxes and links) switches to editing.
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable(interactionSource = null, indication = null) { editing = true }
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (draft.title.isNotBlank()) {
+                        Text(draft.title, style = MaterialTheme.typography.titleLarge)
+                    }
+                    MarkdownView(
+                        source = draft.body,
+                        onToggleTask = { line -> viewModel.updateBody(Markdown.toggleTask(draft.body, line)) },
+                    )
+                }
+            }
             TagEditor(
                 tags = draft.tags,
                 suggestions = allTags,
                 onChange = viewModel::setTags,
                 modifier = Modifier.padding(16.dp),
             )
+        }
+    }
+}
+
+@Composable
+private fun FormatToolbar(
+    onTask: () -> Unit,
+    onBullet: () -> Unit,
+    onHeading: () -> Unit,
+    onBold: () -> Unit,
+    onItalic: () -> Unit,
+) {
+    Surface(tonalElevation = 3.dp) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 8.dp),
+        ) {
+            IconButton(onClick = onTask) {
+                Icon(Icons.Outlined.CheckBox, contentDescription = stringResource(R.string.format_task))
+            }
+            IconButton(onClick = onBullet) {
+                Icon(Icons.AutoMirrored.Outlined.FormatListBulleted, contentDescription = stringResource(R.string.format_bullet))
+            }
+            IconButton(onClick = onHeading) {
+                Icon(Icons.Outlined.Title, contentDescription = stringResource(R.string.format_heading))
+            }
+            IconButton(onClick = onBold) {
+                Icon(Icons.Outlined.FormatBold, contentDescription = stringResource(R.string.format_bold))
+            }
+            IconButton(onClick = onItalic) {
+                Icon(Icons.Outlined.FormatItalic, contentDescription = stringResource(R.string.format_italic))
+            }
         }
     }
 }

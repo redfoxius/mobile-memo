@@ -11,7 +11,6 @@
     <string name="memo_new">New note</string>
     <string name="memo_edit">Edit note</string>
     <string name="memo_title">Title</string>
-    <string name="memo_body">Note</string>
     <string name="memo_untitled">Untitled</string>
     <string name="memo_deleted">Note moved to trash</string>
 
@@ -132,4 +131,13 @@
     <string name="trash_restore">Restore</string>
     <string name="trash_delete_forever">Delete forever</string>
     <string name="trash_delete_forever_confirm">Delete for good? This cannot be undone.</string>
+    <string name="memo_body_hint">Note. Markdown works: **bold**, - [ ] task, # heading</string>
+    <string name="memo_view">Preview</string>
+    <string name="memo_edit_action">Edit</string>
+    <string name="memo_tasks_progress">☑ %1$d/%2$d</string>
+    <string name="format_task">Checkbox</string>
+    <string name="format_bullet">Bulleted list</string>
+    <string name="format_heading">Heading</string>
+    <string name="format_bold">Bold</string>
+    <string name="format_italic">Italic</string>
 </resources>

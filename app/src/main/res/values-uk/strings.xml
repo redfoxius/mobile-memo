@@ -11,7 +11,6 @@
     <string name="memo_new">Нова нотатка</string>
     <string name="memo_edit">Редагування</string>
     <string name="memo_title">Заголовок</string>
-    <string name="memo_body">Текст</string>
     <string name="memo_untitled">Без назви</string>
     <string name="memo_deleted">Нотатку переміщено в кошик</string>
 
@@ -132,4 +131,13 @@
     <string name="trash_restore">Відновити</string>
     <string name="trash_delete_forever">Видалити назавжди</string>
     <string name="trash_delete_forever_confirm">Видалити остаточно? Це не можна скасувати.</string>
+    <string name="memo_body_hint">Текст. Працює Markdown: **жирний**, - [ ] справа, # заголовок</string>
+    <string name="memo_view">Перегляд</string>
+    <string name="memo_edit_action">Редагувати</string>
+    <string name="memo_tasks_progress">☑ %1$d/%2$d</string>
+    <string name="format_task">Чекбокс</string>
+    <string name="format_bullet">Маркований список</string>
+    <string name="format_heading">Заголовок</string>
+    <string name="format_bold">Жирний</string>
+    <string name="format_italic">Курсив</string>
 </resources>
