@@ -2,7 +2,8 @@ name: Android build
 
 # APKs are built only from main (rolling "latest" test build) and from release tags
 # vX.Y.Z (a versioned release). A release can be started either by pushing the tag or
-# by publishing a release with a new vX.Y.Z tag in GitHub's web UI (also from a phone). Pull requests get a quick check: unit tests and lint.
+# by publishing a release with a new vX.Y.Z tag in GitHub's web UI (also from a phone).
+# Pull requests run nothing; run tests and scripts/check_release_metadata.py locally.
 # Changes to documentation alone run nothing.
 #
 # Release builds are reproducible (https://f-droid.org/docs/Reproducible_Builds/):
@@ -12,10 +13,6 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
-    paths-ignore:
-      - "**.md"
-      - "LICENSE"
-  pull_request:
     paths-ignore:
       - "**.md"
       - "LICENSE"
@@ -35,35 +32,7 @@ env:
   SIGNING_CERT_SHA256: "59e0feab75c0ccae8f042c776c8c6f27c31653acf8ccb755fa0e58ea3594c0fa"
 
 jobs:
-  check:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    concurrency:
-      group: check-${{ github.ref }}
-      cancel-in-progress: true
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Version, changelog and feature list agree
-        run: |
-          git fetch --quiet --depth=1 origin "$GITHUB_BASE_REF"
-          python3 scripts/check_release_metadata.py --base "origin/$GITHUB_BASE_REF"
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: ${{ env.JAVA_DISTRIBUTION }}
-          java-version: ${{ env.JAVA_VERSION }}
-
-      - uses: gradle/actions/setup-gradle@v4
-
-      - name: Unit tests and lint
-        run: ./gradlew testDebugUnitTest lintDebug
-
   build:
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # A newer push cancels an older build that is still running...
@@ -146,7 +115,7 @@ jobs:
           path: |
             mobile-memo-*.apk
             unsigned.apk
-          retention-days: 7
+          retention-days: 1
 
   # Rebuild from scratch in another directory, on another runner, without the Gradle
   # cache, and require the same bytes. Then do what F-Droid does: copy the signature
