@@ -109,7 +109,7 @@ Logins become secrets; Bitwarden secure notes become secrets with just a name an
 
 Open the APK on the phone and allow installing from the browser. Both are signed with the same key, so either can update the other.
 
-CI builds APKs only for pushes to `main` and for release tags (changes to documentation alone run nothing). Pull requests only run unit tests and lint.
+CI builds APKs only for pushes to `main` and for release tags (changes to documentation alone run nothing). Pull requests run nothing: run `./gradlew testDebugUnitTest lintDebug` locally first.
 
 ### Reproducible builds
 
@@ -159,7 +159,7 @@ The debug APK ends up in `app/build/outputs/apk/debug/`. You can also open the p
 ## Releasing
 
 1. In a pull request: bump `versionName` **and** `versionCode` in `app/build.gradle.kts` ([semantic versioning](https://semver.org); `versionCode = major × 10000 + minor × 100 + patch`, e.g. 0.7.1 → 701), add a section to [`CHANGELOG.md`](CHANGELOG.md), and update the feature list in `app/src/main/res/values/about.xml` and `values-uk/about.xml` if what the app can do has changed (shown under **Settings → About**).
-   CI checks this on every pull request (`scripts/check_release_metadata.py`): `versionCode` must match `versionName`, `CHANGELOG.md` must have a section for that version, both feature lists must have the same items, and the version can't go down. You can run it locally the same way.
+   Check this before merging with `python3 scripts/check_release_metadata.py --base origin/main` (CI runs the script without `--base` after the merge): `versionCode` must match `versionName`, `CHANGELOG.md` must have a section for that version, both feature lists must have the same items, and the version can't go down.
 2. Merge it, then start the release in **one** of two ways:
    - **From the command line**: tag the merge commit and push the tag:
 
